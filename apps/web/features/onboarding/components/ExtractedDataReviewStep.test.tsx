@@ -230,7 +230,7 @@ describe('ExtractedDataReviewStep Component', () => {
     expect(screen.queryByText(/CloudTech Inc/)).not.toBeInTheDocument();
 
     // Add new work entry
-    fireEvent.click(screen.getByRole('button', { name: /\+ Add experience/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Add experience/i }));
 
     const companyInput = screen.getByPlaceholderText(/e\.g\. Acme Tech/i);
     const roleInput = screen.getByPlaceholderText(/e\.g\. Senior Software Engineer/i);

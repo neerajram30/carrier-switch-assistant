@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 
 import { InternalPageLayout } from '@/features/navigation/InternalPageLayout';
+import { TrackRoadmapSkeleton } from './TrackRoadmapSkeleton';
 
 export interface DailyTask {
   id: string;
@@ -352,6 +353,9 @@ export function TrackRoadmapPage() {
       }.`}
       current="track"
     >
+      {/* LOADING SKELETON STATE */}
+      {loading && !fetchError && <TrackRoadmapSkeleton />}
+
       {/* ERROR STATE: Transparent error card with real message (NO fallback!) */}
       {fetchError && !loading && (
         <Card
@@ -503,7 +507,7 @@ export function TrackRoadmapPage() {
               background: 'var(--color-carbon-surface, #151621)',
               border: '1px solid var(--color-gunmetal, #1f2433)',
               borderRadius: 16,
-              padding: '24px 28px',
+              padding: 'clamp(14px, 3vw, 28px)',
               boxShadow:
                 'var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)',
               display: 'flex',
@@ -514,24 +518,10 @@ export function TrackRoadmapPage() {
             {/* MULTI-ROADMAP SWITCHER BAR */}
             {roadmaps.length > 0 && (
               <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: 12,
-                  paddingBottom: 16,
-                  borderBottom: '1px solid var(--color-gunmetal, #1f2433)',
-                }}
+                className="flex flex-col gap-2.5 pb-4 border-b border-[#1f2433] w-full min-w-0"
               >
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    flexWrap: 'wrap',
-                  }}
-                >
+                {/* Active Roadmaps Title at Top */}
+                <div className="flex items-center justify-between gap-2">
                   <span
                     style={{
                       fontSize: '0.72rem',
@@ -539,11 +529,23 @@ export function TrackRoadmapPage() {
                       color: 'var(--color-muted-steel, #646e87)',
                       letterSpacing: '0.06em',
                       textTransform: 'uppercase',
+                      whiteSpace: 'nowrap',
                     }}
                   >
                     Active Roadmaps ({roadmaps.length}):
                   </span>
+                </div>
 
+                {/* Tabs Underneath: Scrollable Single Line on Mobile, Wrapping on Desktop */}
+                <div
+                  className="flex items-center gap-2 w-full min-w-0 flex-nowrap overflow-x-auto sm:flex-wrap [&::-webkit-scrollbar]:hidden"
+                  style={{
+                    WebkitOverflowScrolling: 'touch',
+                    scrollbarWidth: 'none',
+                    msOverflowStyle: 'none',
+                    paddingBottom: 2,
+                  }}
+                >
                   {roadmaps.map((rm) => {
                     const isCurrent =
                       rm.id === activeRoadmapId ||
@@ -576,6 +578,8 @@ export function TrackRoadmapPage() {
                           fontWeight: isCurrent ? 600 : 500,
                           cursor: 'pointer',
                           transition: 'all 0.18s ease',
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0,
                         }}
                       >
                         <span
@@ -606,28 +610,6 @@ export function TrackRoadmapPage() {
                     );
                   })}
                 </div>
-
-                <Link href="/explore" style={{ textDecoration: 'none' }}>
-                  <button
-                    type="button"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      padding: '6px 14px',
-                      borderRadius: 9999,
-                      background: 'rgba(91, 99, 211, 0.12)',
-                      border: '1px dashed rgba(152, 164, 247, 0.35)',
-                      color: 'var(--color-periwinkle-glow, #98a4f7)',
-                      fontSize: '0.76rem',
-                      fontWeight: 500,
-                      cursor: 'pointer',
-                      transition: 'all 0.15s ease',
-                    }}
-                  >
-                    <span>+ Explore Arena / Add Path</span>
-                  </button>
-                </Link>
               </div>
             )}
 
@@ -771,7 +753,7 @@ export function TrackRoadmapPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
                 gap: 12,
                 paddingTop: 12,
                 borderTop: '1px solid var(--color-gunmetal, #1f2433)',

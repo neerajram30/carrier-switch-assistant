@@ -16,7 +16,10 @@ import {
   Settings,
   ShieldCheck,
   User,
+  X,
 } from 'lucide-react';
+import { PanelLeftIcon } from './PanelLeftIcon';
+import { useSidebar } from './SidebarContext';
 
 interface NavItem {
   id: string;
@@ -61,6 +64,7 @@ export function AppSidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const { data: session } = useSession();
+  const { isOpen, isMobile, toggle, close } = useSidebar();
 
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -191,79 +195,172 @@ export function AppSidebar() {
   };
 
   return (
-    <aside
-      aria-label="Application sidebar"
-      style={{
-        width: 250,
-        minWidth: 250,
-        height: '100vh',
-        position: 'sticky',
-        top: 0,
-        background: 'var(--color-void-black, #0f101a)',
-        borderRight: '1px solid var(--color-gunmetal, #1f2433)',
-        boxShadow: 'var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)',
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-        padding: '20px 14px 16px 14px',
-        boxSizing: 'border-box',
-        overflowY: 'visible',
-        userSelect: 'none',
-        zIndex: 50,
-      }}
-    >
-      {/* Top Section */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {/* Brand Header */}
-        <Link
-          href="/"
-          prefetch={false}
+    <>
+      {/* Mobile Drawer Backdrop */}
+      {isMobile && isOpen && (
+        <div
+          data-testid="sidebar-backdrop"
+          onClick={close}
           style={{
-            textDecoration: 'none',
-            display: 'block',
-            padding: '4px 8px 14px 8px',
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0, 0, 0, 0.65)',
+            backdropFilter: 'blur(4px)',
+            WebkitBackdropFilter: 'blur(4px)',
+            zIndex: 49,
+            transition: 'opacity 0.25s ease',
           }}
-        >
+          aria-hidden="true"
+        />
+      )}
+
+      <aside
+        aria-label="Application sidebar"
+        style={
+          isMobile
+            ? {
+                width: 'min(280px, 85vw)',
+                minWidth: 'min(280px, 85vw)',
+                height: '100vh',
+                position: 'fixed',
+                top: 0,
+                left: 0,
+                bottom: 0,
+                background: 'var(--color-void-black, #0f101a)',
+                borderRight: '1px solid var(--color-gunmetal, #1f2433)',
+                boxShadow:
+                  'var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                padding: '20px 14px 16px 14px',
+                boxSizing: 'border-box',
+                overflowY: 'auto',
+                userSelect: 'none',
+                zIndex: 50,
+                transform: isOpen ? 'translateX(0)' : 'translateX(-100%)',
+                transition: 'transform 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
+                pointerEvents: isOpen ? 'auto' : 'none',
+                visibility: isOpen ? 'visible' : 'hidden',
+              }
+            : {
+                width: isOpen ? 250 : 0,
+                minWidth: isOpen ? 250 : 0,
+                height: '100vh',
+                position: 'sticky',
+                top: 0,
+                background: 'var(--color-void-black, #0f101a)',
+                borderRight: isOpen
+                  ? '1px solid var(--color-gunmetal, #1f2433)'
+                  : 'none',
+                boxShadow: isOpen
+                  ? 'var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)'
+                  : 'none',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                padding: isOpen ? '20px 14px 16px 14px' : '0px',
+                boxSizing: 'border-box',
+                overflowY: isOpen ? 'visible' : 'hidden',
+                overflowX: 'hidden',
+                userSelect: 'none',
+                zIndex: 50,
+                opacity: isOpen ? 1 : 0,
+                pointerEvents: isOpen ? 'auto' : 'none',
+                transition:
+                  'width 0.25s cubic-bezier(0.4, 0, 0.2, 1), min-width 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease, padding 0.25s ease',
+              }
+        }
+      >
+        {/* Top Section */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {/* Brand Header with Toggle / Close button */}
           <div
             style={{
-              fontFamily:
-                'var(--font-helvetica-now-display, "Helvetica Now Display", "Inter", sans-serif)',
-              fontSize: '1.28rem',
-              fontWeight: 500,
-              color: 'var(--color-pure-white, #ffffff)',
-              letterSpacing: '-0.02em',
-              lineHeight: 1.2,
+              display: 'flex',
+              alignItems: 'flex-start',
+              justifyContent: 'space-between',
+              padding: '4px 8px 14px 8px',
             }}
           >
-            Career Switch
-          </div>
-          <div
-            style={{
-              fontSize: '0.68rem',
-              fontWeight: 500,
-              color: 'var(--color-muted-steel, #646e87)',
-              letterSpacing: '0.08em',
-              textTransform: 'uppercase',
-              marginTop: 4,
-            }}
-          >
-            Assistant Flight Deck
-          </div>
-        </Link>
+            <Link
+              href="/"
+              prefetch={false}
+              onClick={() => {
+                if (isMobile) close();
+              }}
+              style={{
+                textDecoration: 'none',
+                display: 'block',
+                flex: 1,
+              }}
+            >
+              <div
+                style={{
+                  fontFamily:
+                    'var(--font-helvetica-now-display, "Helvetica Now Display", "Inter", sans-serif)',
+                  fontSize: '1.28rem',
+                  fontWeight: 500,
+                  color: 'var(--color-pure-white, #ffffff)',
+                  letterSpacing: '-0.02em',
+                  lineHeight: 1.2,
+                }}
+              >
+                Career Switch
+              </div>
+              <div
+                style={{
+                  fontSize: '0.68rem',
+                  fontWeight: 500,
+                  color: 'var(--color-muted-steel, #646e87)',
+                  letterSpacing: '0.08em',
+                  textTransform: 'uppercase',
+                  marginTop: 4,
+                }}
+              >
+                Assistant Flight Deck
+              </div>
+            </Link>
 
-        {/* Navigation Items */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {MAIN_NAV_ITEMS.map((item) => {
-            const active = isItemActive(item.href);
-            const hovered = hoveredId === item.id;
+            {/* Desktop collapse button (PanelLeft, Image 1) */}
+            <button
+              type="button"
+              onClick={toggle}
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+              className="hidden lg:inline-flex items-center justify-center w-7 h-7 rounded-md text-[#646e87] hover:text-[#c9d3ee] hover:bg-white/5 transition-colors cursor-pointer mt-1 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
+            >
+              <PanelLeftIcon size={16} />
+            </button>
 
-            return (
-              <Link
-                key={item.id}
-                href={item.href}
-                prefetch={false}
-                onMouseEnter={() => setHoveredId(item.id)}
-                onMouseLeave={() => setHoveredId(null)}
+            {/* Mobile close button (X) */}
+            <button
+              type="button"
+              onClick={close}
+              aria-label="Close navigation"
+              title="Close navigation"
+              className="inline-flex lg:hidden items-center justify-center w-7 h-7 rounded-md text-[#646e87] hover:text-[#c9d3ee] hover:bg-white/10 transition-colors cursor-pointer mt-1 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </div>
+
+          {/* Navigation Items */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {MAIN_NAV_ITEMS.map((item) => {
+              const active = isItemActive(item.href);
+              const hovered = hoveredId === item.id;
+
+              return (
+                <Link
+                  key={item.id}
+                  href={item.href}
+                  prefetch={false}
+                  onClick={() => {
+                    if (isMobile) close();
+                  }}
+                  onMouseEnter={() => setHoveredId(item.id)}
+                  onMouseLeave={() => setHoveredId(null)}
                 style={{
                   textDecoration: 'none',
                   display: 'flex',
@@ -705,7 +802,8 @@ export function AppSidebar() {
         </div>
       </div>
     </aside>
-  );
+  </>
+);
 }
 
 export default AppSidebar;

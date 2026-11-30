@@ -339,24 +339,19 @@ export function EditExperiencePage({
       title="Profile & Experience Calibration"
       current="experience"
       maxWidth="100%"
-      contentStyle={{ padding: '16px 20px 48px 20px' }}
+      contentStyle={{
+        padding: '16px clamp(12px, 2.5vw, 20px) 48px clamp(12px, 2.5vw, 20px)',
+        width: '100%',
+        maxWidth: '100%',
+        boxSizing: 'border-box',
+      }}
     >
       {/* Re-upload Success Notification */}
       {reuploadBannerMessage && (
         <div
-          style={{
-            marginBottom: 16,
-            padding: '12px 18px',
-            borderRadius: 12,
-            background: 'rgba(16, 185, 129, 0.1)',
-            border: '1px solid rgba(16, 185, 129, 0.3)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-          }}
+          className="flex items-center justify-between gap-3 p-3 sm:p-4 rounded-xl mb-4 bg-emerald-500/10 border border-emerald-500/30"
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="flex items-center gap-2.5 min-w-0">
             <StatusDot variant="success" label="Recreated" />
             <span style={{ fontSize: '0.84rem', color: '#86EFAC', fontWeight: 500 }}>
               {reuploadBannerMessage}
@@ -365,13 +360,7 @@ export function EditExperiencePage({
           <button
             type="button"
             onClick={() => setReuploadBannerMessage(null)}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: '#86EFAC',
-              cursor: 'pointer',
-              fontSize: '0.8rem',
-            }}
+            className="text-emerald-400 p-1 shrink-0 cursor-pointer bg-transparent border-0"
           >
             ✕
           </button>
@@ -468,7 +457,7 @@ export function EditExperiencePage({
               borderRadius: 16,
               maxWidth: 540,
               width: '100%',
-              padding: '24px',
+              padding: 'clamp(16px, 4vw, 24px)',
               boxShadow:
                 '0 25px 50px -12px rgba(0, 0, 0, 0.9), 0 1px 1px 0 rgba(255, 255, 255, 0.05) inset',
               boxSizing: 'border-box',
@@ -634,23 +623,35 @@ export function EditExperiencePage({
               </div>
             </div>
 
-            {/* Extraction Telemetry Status */}
+            {/* Extraction Telemetry Status & Skeleton Loading */}
             {isProcessingResume && (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  padding: '10px 14px',
-                  borderRadius: 8,
-                  background: 'rgba(91, 99, 211, 0.1)',
-                  border: '1px solid rgba(152, 164, 247, 0.25)',
-                  fontSize: '0.82rem',
-                  color: 'var(--color-periwinkle-glow, #98a4f7)',
-                }}
-              >
-                <Loader2 size={16} className="animate-spin" />
-                <span>Extracting work history, competencies, and role data...</span>
+              <div className="flex flex-col gap-3">
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: '10px 14px',
+                    borderRadius: 8,
+                    background: 'rgba(91, 99, 211, 0.1)',
+                    border: '1px solid rgba(152, 164, 247, 0.25)',
+                    fontSize: '0.82rem',
+                    color: 'var(--color-periwinkle-glow, #98a4f7)',
+                  }}
+                >
+                  <Loader2 size={16} className="animate-spin" />
+                  <span>Extracting work history, competencies, and role data...</span>
+                </div>
+
+                <div className="p-3.5 rounded-lg bg-[#0f101a] border border-[#1f2433] flex flex-col gap-2.5 animate-pulse">
+                  <div className="h-4 w-48 rounded bg-[#1f2433]" />
+                  <div className="flex gap-2">
+                    <div className="h-5 w-16 rounded-full bg-[#1f2433]" />
+                    <div className="h-5 w-20 rounded-full bg-[#1f2433]" />
+                    <div className="h-5 w-14 rounded-full bg-[#1f2433]" />
+                  </div>
+                  <div className="h-3 w-3/4 rounded bg-[#1f2433]" />
+                </div>
               </div>
             )}
 
@@ -688,13 +689,7 @@ export function EditExperiencePage({
 
             {/* Footer Actions */}
             <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'flex-end',
-                gap: 10,
-                marginTop: 8,
-              }}
+              className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 w-full mt-2"
             >
               <Button
                 label="Cancel"
@@ -730,8 +725,10 @@ export function EditExperiencePage({
                     !processedData || isProcessingResume || isSaving ? 'not-allowed' : 'pointer',
                   display: 'inline-flex',
                   alignItems: 'center',
+                  justifyContent: 'center',
                   gap: 6,
                   transition: 'all 0.15s ease',
+                  whiteSpace: 'nowrap',
                 }}
               >
                 <span>{isSaving ? 'Recreating...' : 'Confirm & Recreate Profile'}</span>

@@ -946,86 +946,39 @@ export function ExplorePathsPage() {
               boxSizing: 'border-box',
             }}
           >
-            {/* Pod Header Bar */}
+            {/* Topmost Item: Close Button */}
             <div
               style={{
                 display: 'flex',
+                justifyContent: 'flex-end',
                 alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: 6,
+                width: '100%',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span
-                  style={{
-                    fontSize: '0.67rem',
-                    fontWeight: 600,
-                    color: 'var(--color-periwinkle-glow, #98a4f7)',
-                    background: 'rgba(91, 99, 211, 0.18)',
-                    border: '1px solid rgba(152, 164, 247, 0.3)',
-                    padding: '2px 7px',
-                    borderRadius: 9999,
-                    letterSpacing: '0.04em',
-                    textTransform: 'uppercase',
-                  }}
-                >
-                  {activePath.category}
-                </span>
-
-                {matchingActiveRoadmap ? (
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      padding: '2px 7px',
-                      borderRadius: 9999,
-                      background: 'rgba(34, 197, 94, 0.22)',
-                      border: '1px solid rgba(74, 222, 128, 0.45)',
-                      fontSize: '0.7rem',
-                      fontWeight: 600,
-                      color: '#4ADE80',
-                    }}
-                  >
-                    <CheckCircle2 size={11} />
-                    <span>Active • {matchingActiveRoadmap.progressPercent}%</span>
-                  </div>
-                ) : (
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      padding: '2px 7px',
-                      borderRadius: 9999,
-                      background: 'rgba(134, 239, 172, 0.15)',
-                      border: '1px solid rgba(134, 239, 172, 0.3)',
-                      fontSize: '0.7rem',
-                      fontWeight: 600,
-                      color: '#86EFAC',
-                    }}
-                  >
-                    <CheckCircle2 size={11} />
-                    <span>{activePath.matchScore}% Readiness Match</span>
-                  </div>
-                )}
-              </div>
-
               <button
                 type="button"
                 onClick={() => setActivePodId(null)}
                 aria-label="Close pod"
                 style={{
-                  background: 'transparent',
-                  border: 'none',
+                  background: 'rgba(255, 255, 255, 0.05)',
+                  border: '1px solid rgba(255, 255, 255, 0.08)',
                   color: 'var(--color-muted-steel, #646e87)',
                   cursor: 'pointer',
-                  padding: 3,
-                  borderRadius: 4,
+                  width: 24,
+                  height: 24,
+                  borderRadius: 6,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
+                  transition: 'all 0.15s ease',
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.color = '#ffffff';
+                  e.currentTarget.style.background = 'rgba(255, 255, 255, 0.12)';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.color = 'var(--color-muted-steel, #646e87)';
+                  e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)';
                 }}
               >
                 <X size={14} />
@@ -1033,21 +986,95 @@ export function ExplorePathsPage() {
             </div>
 
             {/* Title & Description */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <Heading
                 level={2}
                 weight="semibold"
-                style={{ fontSize: '1.1rem', color: '#ffffff', margin: 0 }}
+                style={{ fontSize: '1.12rem', color: '#ffffff', margin: 0 }}
               >
                 {activePath.title}
               </Heading>
               <Text
                 type="supporting"
                 color="secondary"
-                style={{ fontSize: '0.77rem', lineHeight: 1.45, margin: 0 }}
+                style={{ fontSize: '0.78rem', lineHeight: 1.45, margin: 0 }}
               >
                 {activePath.description}
               </Text>
+            </div>
+
+            {/* Chips: Category & Readiness Match (After Description in a Single Line) */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                overflowX: 'auto',
+                scrollbarWidth: 'none',
+                flexWrap: 'nowrap',
+                width: '100%',
+                boxSizing: 'border-box',
+              }}
+            >
+              <span
+                style={{
+                  fontSize: '0.67rem',
+                  fontWeight: 600,
+                  color: 'var(--color-periwinkle-glow, #98a4f7)',
+                  background: 'rgba(91, 99, 211, 0.18)',
+                  border: '1px solid rgba(152, 164, 247, 0.3)',
+                  padding: '3px 8px',
+                  borderRadius: 9999,
+                  letterSpacing: '0.04em',
+                  textTransform: 'uppercase',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                }}
+              >
+                {activePath.category}
+              </span>
+
+              {matchingActiveRoadmap ? (
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    padding: '3px 8px',
+                    borderRadius: 9999,
+                    background: 'rgba(34, 197, 94, 0.22)',
+                    border: '1px solid rgba(74, 222, 128, 0.45)',
+                    fontSize: '0.7rem',
+                    fontWeight: 600,
+                    color: '#4ADE80',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                  }}
+                >
+                  <CheckCircle2 size={11} />
+                  <span>Active • {matchingActiveRoadmap.progressPercent}%</span>
+                </div>
+              ) : (
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    padding: '3px 8px',
+                    borderRadius: 9999,
+                    background: 'rgba(134, 239, 172, 0.15)',
+                    border: '1px solid rgba(134, 239, 172, 0.3)',
+                    fontSize: '0.7rem',
+                    fontWeight: 600,
+                    color: '#86EFAC',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                  }}
+                >
+                  <CheckCircle2 size={11} />
+                  <span>{activePath.matchScore}% Readiness Match</span>
+                </div>
+              )}
             </div>
 
             {/* Key Metrics Mini-Grid */}

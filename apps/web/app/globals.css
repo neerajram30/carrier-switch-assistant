@@ -9,17 +9,19 @@
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 5rem;
+  overflow-x: hidden;
 }
 
 html,
 body {
-  height: 100%;
+  min-height: 100%;
   background-color: var(--color-void-black, #0f101a);
   color: var(--color-pure-white, #ffffff);
   font-family: var(--font-helvetica-now-text, "Helvetica Now Text", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
   letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
 }
 
 :root {
@@ -167,22 +169,73 @@ div[class*="Card"],
 /* Better Stack Input Wells (Level 0 Well: #0f101a recessed) */
 input,
 textarea,
-select,
-div[class*="TextInput"] input,
-div[class*="TextArea"] textarea {
+select {
   border-radius: 10px !important;
   background: #0f101a !important;
   border: 1px solid #1f2433 !important;
   color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  font-size: 0.88rem !important;
+  font-weight: 500 !important;
+  caret-color: #98a4f7 !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease !important;
 }
 
+/* Astryx TextInput & TextArea inner controls: transparent to prevent double borders or cramped text */
+div[class*="TextInput"] input,
+div[class*="TextArea"] textarea {
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  border-radius: 0 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  font-size: 0.88rem !important;
+  font-weight: 500 !important;
+  padding: 0 !important;
+  width: 100% !important;
+  caret-color: #98a4f7 !important;
+}
+
+/* Astryx input wrapper container well */
+div:has(> input),
+div:has(> textarea) {
+  border-radius: 10px !important;
+  background: #0f101a !important;
+  border: 1px solid #1f2433 !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease !important;
+}
+
+/* High-contrast focus state for standalone inputs */
 input:focus,
 textarea:focus,
-select:focus,
-div[class*="TextInput"] input:focus,
-div[class*="TextArea"] textarea:focus {
+select:focus {
   border-color: #98a4f7 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  background: #11121d !important;
+  box-shadow: 0 0 0 2px rgba(152, 164, 247, 0.25) !important;
   outline: none !important;
+}
+
+/* High-contrast focus-within state for Astryx input wrappers */
+div:has(> input:focus),
+div:has(> textarea:focus) {
+  border-color: #98a4f7 !important;
+  background: #11121d !important;
+  box-shadow: 0 0 0 2px rgba(152, 164, 247, 0.25) !important;
+}
+
+/* Ensure focused input text stays 100% bright pure white and fully visible */
+div[class*="TextInput"] input:focus,
+div[class*="TextArea"] textarea:focus,
+input:focus,
+textarea:focus {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  caret-color: #98a4f7 !important;
+  opacity: 1 !important;
 }
 
 input::placeholder,

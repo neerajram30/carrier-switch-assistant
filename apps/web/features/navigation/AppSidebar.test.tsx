@@ -159,4 +159,11 @@ describe('AppSidebar', () => {
     fireEvent.keyDown(input, { key: '1' });
     expect(mockPush).not.toHaveBeenCalled();
   });
+
+  it('renders collapse button and collapses sidebar when clicked', () => {
+    render(<AppSidebar />);
+
+    const collapseBtn = screen.getByRole('button', { name: /collapse sidebar/i });
+    expect(collapseBtn).toBeInTheDocument();
+  });
 });

@@ -135,7 +135,7 @@ export function ResumeUploadStep({
             Write about your career
           </Heading>
         </div>
-        <Heading level={1} weight="medium" style={{ color: "var(--color-pure-white, #ffffff)", fontSize: "1.45rem", margin: 0 }}>
+        <Heading level={1} weight="medium" style={{ color: "var(--color-pure-white, #ffffff)", fontSize: "clamp(1.2rem, 3.5vw, 1.45rem)", margin: 0 }}>
           Build your career baseline
         </Heading>
         <Text type="supporting" color="secondary">
@@ -192,7 +192,7 @@ export function ResumeUploadStep({
           border: "1px solid var(--color-gunmetal, #1f2433)",
           boxShadow: "var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)",
           borderRadius: 16,
-          padding: 24,
+          padding: "clamp(14px, 3.5vw, 24px)",
           display: "flex",
           flexDirection: "column",
           gap: 18,
@@ -242,20 +242,11 @@ export function ResumeUploadStep({
         {/* Upload Attachment States inside Prompt Box */}
         {uploadState === "processed" && selectedFile ? (
           <div
-            style={{
-              background: "rgba(16, 185, 129, 0.08)",
-              border: "1px solid rgba(16, 185, 129, 0.3)",
-              borderRadius: 10,
-              padding: "14px 18px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 12,
-            }}
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30"
           >
-            <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: 1 }}>
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <StatusDot variant="success" label="Analysis Complete" />
-              <div style={{ minWidth: 0, flex: 1 }}>
+              <div className="min-w-0 flex-1">
                 <Text type="body" weight="medium" style={{ color: "var(--color-pure-white, #ffffff)" }}>
                   Resume analysis complete ({selectedFile.name})
                 </Text>
@@ -272,7 +263,7 @@ export function ResumeUploadStep({
                 </Text>
               </div>
             </div>
-            <div style={{ flexShrink: 0 }}>
+            <div className="shrink-0 self-start sm:self-auto">
               <Button label="Change file" variant="ghost" size="sm" onClick={clearError} />
             </div>
           </div>
@@ -329,19 +320,11 @@ export function ResumeUploadStep({
           </div>
         ) : uploadState === "uploaded" && selectedFile ? (
           <div
-            style={{
-              background: "var(--color-void-black, #0f101a)",
-              border: "1px solid var(--color-gunmetal, #1f2433)",
-              borderRadius: 10,
-              padding: "12px 16px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-            }}
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-xl bg-[#0f101a] border border-[#1f2433]"
           >
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <FileText size={20} style={{ color: "var(--color-periwinkle-glow, #98a4f7)" }} />
-              <div>
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
+              <FileText size={20} className="shrink-0 mt-0.5 sm:mt-0 text-[#98a4f7]" />
+              <div className="min-w-0 flex-1">
                 <Heading level={3} weight="medium" style={{ fontSize: "0.95rem", margin: 0, color: "var(--color-pure-white, #ffffff)" }}>
                   Resume uploaded
                 </Heading>
@@ -353,7 +336,9 @@ export function ResumeUploadStep({
                 </Text>
               </div>
             </div>
-            <Button label="Choose another file" variant="ghost" size="sm" onClick={clearError} />
+            <div className="shrink-0 self-start sm:self-auto">
+              <Button label="Choose another file" variant="ghost" size="sm" onClick={clearError} />
+            </div>
           </div>
         ) : (uploadState === "validating" || uploadState === "uploading") && selectedFile ? (
           <div
@@ -398,18 +383,10 @@ export function ResumeUploadStep({
 
         {/* Action Button Controls (Generate / Submit & Manual Entry) */}
         <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: 12,
-            paddingTop: 8,
-            borderTop: "1px solid var(--color-gunmetal, #1f2433)",
-          }}
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2.5 border-t border-[#1f2433] w-full"
         >
           {uploadState === "processed" ? (
-            <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 w-full sm:w-auto">
               <button
                 type="button"
                 id="generate-details-button"
@@ -419,60 +396,37 @@ export function ResumeUploadStep({
                   }
                 }}
                 aria-label="Continue to review extracted data →"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full py-2.5 px-6 text-sm font-medium text-white transition-opacity cursor-pointer"
                 style={{
                   background: "linear-gradient(353deg, rgb(91, 99, 211) 17.51%, rgb(124, 135, 247) 183.08%)",
-                  color: "#ffffff",
                   border: "none",
-                  borderRadius: 9999,
-                  padding: "10px 24px",
-                  fontSize: "0.95rem",
-                  fontWeight: 500,
-                  cursor: "pointer",
                   boxShadow: "var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 8,
-                  whiteSpace: "nowrap",
-                  flexShrink: 0,
-                  transition: "opacity 0.2s ease, transform 0.1s ease",
                 }}
               >
-                <span style={{ whiteSpace: "nowrap" }}>Continue to review extracted data →</span>
+                <span className="whitespace-normal sm:whitespace-nowrap">Continue to review extracted data →</span>
               </button>
-              <span style={{ fontSize: "0.85rem", color: "var(--color-text-green, #86efac)", whiteSpace: "nowrap" }}>
+              <span className="text-xs sm:text-sm text-emerald-400">
                 Resume analysis complete
               </span>
             </div>
           ) : (
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <div className="flex items-center gap-2 w-full sm:w-auto">
               <button
                 type="button"
                 id="generate-details-button"
                 onClick={() => void handleGenerateClick()}
                 disabled={isPromptGenerating || uploadState === "processing"}
                 aria-label={selectedFile ? "Analyze resume with AI →" : "Generate Analysis Details →"}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full py-2.5 px-6 text-sm font-medium text-white transition-opacity cursor-pointer"
                 style={{
                   background: "linear-gradient(353deg, rgb(91, 99, 211) 17.51%, rgb(124, 135, 247) 183.08%)",
-                  color: "#ffffff",
                   border: "none",
-                  borderRadius: 9999,
-                  padding: "10px 24px",
-                  fontSize: "0.95rem",
-                  fontWeight: 500,
                   cursor: isPromptGenerating || uploadState === "processing" ? "not-allowed" : "pointer",
                   boxShadow: "var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 8,
-                  whiteSpace: "nowrap",
-                  flexShrink: 0,
-                  transition: "opacity 0.2s ease, transform 0.1s ease",
                 }}
               >
-                <Sparkles size={16} style={{ flexShrink: 0 }} />
-                <span style={{ whiteSpace: "nowrap" }}>
+                <Sparkles size={16} className="shrink-0" />
+                <span className="whitespace-normal sm:whitespace-nowrap">
                   {uploadState === "processing" || isPromptGenerating
                     ? "Analyzing..."
                     : selectedFile

@@ -113,10 +113,12 @@ export default function ReviewOnboardingPage({
       style={{
         minHeight: '100vh',
         width: '100%',
+        maxWidth: '100%',
         background: 'var(--color-void-black, #0f101a)',
         color: 'var(--color-pure-white, #ffffff)',
         display: 'flex',
         flexDirection: 'column',
+        boxSizing: 'border-box',
       }}
     >
       {/* Main Full-Page Content - Clean View (Navbar removed) */}
@@ -126,7 +128,7 @@ export default function ReviewOnboardingPage({
           width: '100%',
           maxWidth: 1360,
           margin: '0 auto',
-          padding: '28px 32px 100px 32px',
+          padding: 'clamp(16px, 3vw, 28px) clamp(12px, 3vw, 32px) clamp(120px, 16vw, 150px) clamp(12px, 3vw, 32px)',
           boxSizing: 'border-box',
           display: 'flex',
           flexDirection: 'column',

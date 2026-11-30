@@ -79,14 +79,14 @@ export function TrajectoryStrengthGauge({
         borderRadius: 16,
       }}
     >
-      <HStack gap={4} align="center" justify="between" padding={3} wrap="wrap">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-3.5 sm:p-4 w-full min-w-0">
         {/* Left: Interactive Circular Meter */}
-        <HStack gap={3} align="center">
+        <div className="flex items-center gap-3 min-w-0">
           <div
             style={{
               position: 'relative',
-              width: 64,
-              height: 64,
+              width: 58,
+              height: 58,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -94,8 +94,8 @@ export function TrajectoryStrengthGauge({
             }}
           >
             <svg
-              width="64"
-              height="64"
+              width="58"
+              height="58"
               viewBox="0 0 64 64"
               style={{ transform: 'rotate(-90deg)' }}
             >
@@ -130,7 +130,7 @@ export function TrajectoryStrengthGauge({
               </defs>
             </svg>
             <div style={{ position: 'absolute', textAlign: 'center' }}>
-              <Text type="body" weight="bold" style={{ fontSize: '0.95rem', lineHeight: '1' }}>
+              <Text type="body" weight="bold" style={{ fontSize: '0.92rem', lineHeight: '1' }}>
                 {score}%
               </Text>
             </div>
@@ -143,20 +143,20 @@ export function TrajectoryStrengthGauge({
                 label={statusLabel}
                 isPulsing={score < 100}
               />
-              <Heading level={4} weight="semibold" style={{ color: statusColor }}>
+              <Heading level={4} weight="semibold" style={{ color: statusColor, fontSize: '0.98rem' }}>
                 {statusLabel}
               </Heading>
             </HStack>
-            <Text type="supporting" color="secondary">
+            <Text type="supporting" color="secondary" style={{ fontSize: '0.8rem' }}>
               {score === 100
                 ? 'Your baseline and target role are fully calibrated.'
                 : 'Calibrate your profile to unlock full readiness mapping.'}
             </Text>
           </VStack>
-        </HStack>
+        </div>
 
         {/* Right: Telemetry Milestone Checklist */}
-        <HStack gap={2} wrap="wrap">
+        <div className="flex items-center gap-2 flex-wrap">
           {checklist.map((item) => (
             <div
               key={item.label}
@@ -184,8 +184,8 @@ export function TrajectoryStrengthGauge({
               <span>{item.label}</span>
             </div>
           ))}
-        </HStack>
-      </HStack>
+        </div>
+      </div>
     </Card>
   );
 }

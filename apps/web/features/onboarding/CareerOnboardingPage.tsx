@@ -337,10 +337,12 @@ export default function CareerOnboardingPage({
       style={{
         minHeight: '100vh',
         width: '100%',
+        maxWidth: '100%',
         background: 'var(--color-void-black, #0f101a)',
         color: 'var(--color-pure-white, #ffffff)',
         display: 'flex',
         flexDirection: 'column',
+        boxSizing: 'border-box',
       }}
     >
       {/* Main Content Area - Clean External View (Navbar removed) */}
@@ -350,7 +352,10 @@ export default function CareerOnboardingPage({
           width: '100%',
           maxWidth: step === 'review' ? 1360 : 760,
           margin: '0 auto',
-          padding: step === 'review' ? '28px 32px 100px 32px' : '40px 20px 80px 20px',
+          padding:
+            step === 'review'
+              ? 'clamp(16px, 3vw, 28px) clamp(12px, 3vw, 32px) clamp(120px, 16vw, 150px) clamp(12px, 3vw, 32px)'
+              : 'clamp(20px, 4vw, 40px) clamp(12px, 3vw, 20px) 80px clamp(12px, 3vw, 20px)',
           boxSizing: 'border-box',
           display: 'flex',
           flexDirection: 'column',
@@ -359,15 +364,7 @@ export default function CareerOnboardingPage({
       >
         {/* Option to return to internal dashboard if career data is already created */}
         {hasCreatedProfile && step === 'upload' && (
-          <div
-            style={{
-              width: '100%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              paddingBottom: 4,
-            }}
-          >
+          <div className="w-full flex items-center justify-between gap-2.5 flex-wrap pb-1">
             <button
               type="button"
               id="return-to-dashboard-btn"

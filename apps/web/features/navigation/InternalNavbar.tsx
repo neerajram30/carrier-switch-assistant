@@ -3,6 +3,9 @@
 import React, { useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Menu } from "lucide-react";
+import { PanelLeftIcon } from "./PanelLeftIcon";
+import { useSidebar } from "./SidebarContext";
 
 export interface InternalNavbarProps {
   /**
@@ -30,6 +33,7 @@ export function InternalNavbar({
   style,
 }: InternalNavbarProps) {
   const pathname = usePathname();
+  const { isOpen, toggle } = useSidebar();
 
   // Target role for breadcrumb if available
   const targetRole = useSyncExternalStore(
@@ -89,7 +93,31 @@ export function InternalNavbar({
         ...style,
       }}
     >
-      {/* Breadcrumb Only */}
+      {/* Mobile Sidebar Hamburger Toggle (Image 2) */}
+      <button
+        type="button"
+        onClick={toggle}
+        aria-label="Toggle navigation menu"
+        title="Toggle navigation menu"
+        className="inline-flex lg:hidden items-center justify-center w-7 h-7 rounded-md text-[#98a4f7] hover:text-white hover:bg-white/10 transition-colors mr-2 cursor-pointer focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
+      >
+        <Menu size={18} aria-hidden="true" />
+      </button>
+
+      {/* Desktop Sidebar Panel Toggle - only shown when sidebar is collapsed to avoid duplicate buttons */}
+      {!isOpen && (
+        <button
+          type="button"
+          onClick={toggle}
+          aria-label="Open sidebar"
+          title="Open sidebar"
+          className="hidden lg:inline-flex items-center justify-center w-7 h-7 rounded-md text-[#646e87] hover:text-[#c9d3ee] hover:bg-white/5 transition-colors mr-2 cursor-pointer focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
+        >
+          <PanelLeftIcon size={16} />
+        </button>
+      )}
+
+      {/* Breadcrumb */}
       <nav aria-label="Breadcrumb" className="flex items-center gap-2 min-w-0">
         <Link
           href="/"

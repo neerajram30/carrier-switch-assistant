@@ -7,7 +7,6 @@ import { useSession } from 'next-auth/react';
 import { Card } from '@astryxdesign/core/Card';
 import { Heading } from '@astryxdesign/core/Heading';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
-import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Text } from '@astryxdesign/core/Text';
 import { Token } from '@astryxdesign/core/Token';
 import dynamic from 'next/dynamic';
@@ -21,6 +20,7 @@ const DashboardAnalyticsCharts = dynamic(
   }
 );
 import {
+  ArrowRight,
   Compass,
   Flame,
   Layers,
@@ -488,58 +488,92 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
           background: 'var(--color-carbon-surface, #151621)',
           border: '1px solid var(--color-gunmetal, #1f2433)',
           boxShadow: 'var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)',
-          padding: '24px 28px',
+          padding: '20px clamp(16px, 2.5vw, 26px)',
         }}
       >
-        <HStack justify="between" align="center" wrap="wrap" gap={4}>
-          <VStack gap={2} style={{ flex: 1, minWidth: 280 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span
-                style={{
-                  fontSize: '0.75rem',
-                  color: 'var(--color-periwinkle-glow, #98a4f7)',
-                  fontWeight: 600,
-                  letterSpacing: '0.06em',
-                  textTransform: 'uppercase',
-                }}
-              >
-                ROADMAP STUDY PROGRESS // BASELINE LOCKED
-              </span>
-              <span style={{ color: 'var(--color-muted-steel, #646e87)' }}>•</span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                <StatusDot variant="success" label="Active" />
-                <span style={{ fontSize: '0.75rem', color: '#86EFAC', fontWeight: 500 }}>
-                  Baseline Ready
-                </span>
-              </div>
-            </div>
-
-            <Heading level={1} weight="bold">
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 20,
+          }}
+        >
+          <div
+            style={{
+              flex: '1 1 320px',
+              minWidth: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+            }}
+          >
+            <h2
+              style={{
+                fontFamily:
+                  'var(--font-helvetica-now-display, "Helvetica Now Display", "Inter", sans-serif)',
+                fontSize: 'clamp(1.2rem, 2vw, 1.45rem)',
+                fontWeight: 600,
+                color: 'var(--color-pure-white, #ffffff)',
+                letterSpacing: '-0.02em',
+                lineHeight: 1.25,
+                margin: 0,
+              }}
+            >
               Transition Trajectory &amp; Study Dashboard
-            </Heading>
+            </h2>
 
-            {/* Origin -> Destination Horizon Pills */}
-            <HStack gap={3} align="center" wrap="wrap" style={{ marginTop: 4 }}>
+            {/* Origin -> Destination Horizon Pills (Single Line Layout) */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                width: '100%',
+                minWidth: 0,
+                marginTop: 4,
+              }}
+            >
+              {/* Current Origin Baseline */}
               <div
                 style={{
-                  padding: '8px 16px',
-                  borderRadius: 8,
+                  flex: 1,
+                  minWidth: 0,
+                  padding: '8px 12px',
+                  borderRadius: 10,
                   background: 'var(--color-void-black, #0f101a)',
                   border: '1px solid var(--color-gunmetal, #1f2433)',
+                  boxSizing: 'border-box',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                  <Text
-                    type="supporting"
-                    color="secondary"
-                    style={{ fontSize: '0.7rem', textTransform: 'uppercase' }}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 6,
+                    marginBottom: 2,
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: '0.64rem',
+                      fontWeight: 600,
+                      color: 'var(--color-muted-steel, #646e87)',
+                      letterSpacing: '0.06em',
+                      textTransform: 'uppercase',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
                   >
                     Current Origin Baseline
-                  </Text>
-                  <Link href="/onboarding" prefetch={false} style={{ textDecoration: 'none' }}>
+                  </span>
+                  <Link href="/onboarding" prefetch={false} style={{ textDecoration: 'none', flexShrink: 0 }}>
                     <span
                       style={{
-                        fontSize: '0.68rem',
+                        fontSize: '0.66rem',
                         color: 'var(--color-periwinkle-glow, #98a4f7)',
                         display: 'inline-flex',
                         alignItems: 'center',
@@ -552,31 +586,50 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
                     </span>
                   </Link>
                 </div>
-                <Text type="body" weight="semibold">
+                <div
+                  style={{
+                    fontSize: '0.86rem',
+                    fontWeight: 600,
+                    color: 'var(--color-pure-white, #ffffff)',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                  title={`${profile.currentRole} (${profile.yearsOfExperience} yrs)`}
+                >
                   {profile.currentRole} ({profile.yearsOfExperience} yrs)
-                </Text>
+                </div>
               </div>
 
-              <span
-                style={{
-                  color: 'var(--color-periwinkle-glow, #98a4f7)',
-                  fontSize: '1.2rem',
-                  fontWeight: 700,
-                }}
-              >
-                ──▶
-              </span>
-
+              {/* Transition Arrow Indicator */}
               <div
                 style={{
-                  padding: '8px 16px',
-                  borderRadius: 8,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                  color: 'var(--color-periwinkle-glow, #98a4f7)',
+                  padding: '0 2px',
+                }}
+                aria-hidden="true"
+              >
+                <ArrowRight size={16} />
+              </div>
+
+              {/* Target Horizon */}
+              <div
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  padding: '8px 12px',
+                  borderRadius: 10,
                   background: hasSelectedPath
-                    ? 'rgba(91, 99, 211, 0.15)'
-                    : 'rgba(255, 255, 255, 0.04)',
+                    ? 'rgba(91, 99, 211, 0.12)'
+                    : 'rgba(255, 255, 255, 0.03)',
                   border: hasSelectedPath
-                    ? '1px solid rgba(91, 99, 211, 0.35)'
+                    ? '1px solid rgba(152, 164, 247, 0.35)'
                     : '1px dashed var(--color-gunmetal, #1f2433)',
+                  boxSizing: 'border-box',
                 }}
               >
                 <div
@@ -584,19 +637,26 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    gap: 8,
+                    gap: 6,
+                    marginBottom: 2,
                   }}
                 >
-                  <Text
-                    type="supporting"
+                  <span
                     style={{
-                      fontSize: '0.7rem',
-                      color: hasSelectedPath ? 'var(--color-frost, #c9d3ee)' : 'var(--color-muted-steel, #646e87)',
+                      fontSize: '0.64rem',
+                      fontWeight: 600,
+                      color: hasSelectedPath
+                        ? 'var(--color-periwinkle-glow, #98a4f7)'
+                        : 'var(--color-muted-steel, #646e87)',
+                      letterSpacing: '0.06em',
                       textTransform: 'uppercase',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
                     }}
                   >
                     Target Horizon{roadmaps.length > 1 ? ` (${roadmaps.length} Active)` : ''}
-                  </Text>
+                  </span>
 
                   {roadmaps.length > 1 && (
                     <select
@@ -604,13 +664,15 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
                       onChange={(e) => void handleSelectDashboardRoadmap(e.target.value)}
                       aria-label="Select active roadmap"
                       style={{
-                        background: 'rgba(21, 22, 33, 0.9)',
+                        background: 'rgba(21, 22, 33, 0.95)',
                         border: '1px solid rgba(152, 164, 247, 0.3)',
                         color: '#98a4f7',
-                        fontSize: '0.68rem',
+                        fontSize: '0.66rem',
                         borderRadius: 4,
                         padding: '1px 4px',
                         cursor: 'pointer',
+                        flexShrink: 0,
+                        maxWidth: 110,
                       }}
                     >
                       {roadmaps.map((r) => (
@@ -622,18 +684,24 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
                   )}
                 </div>
 
-                <Text
-                  type="body"
-                  weight="semibold"
+                <div
                   style={{
-                    color: hasSelectedPath ? 'var(--color-pure-white, #ffffff)' : 'var(--color-frost, #c9d3ee)',
+                    fontSize: '0.86rem',
+                    fontWeight: 600,
+                    color: hasSelectedPath
+                      ? 'var(--color-pure-white, #ffffff)'
+                      : 'var(--color-frost, #c9d3ee)',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
                   }}
+                  title={hasSelectedPath ? targetRole : 'No Path Selected Yet (Pick in Explore Paths)'}
                 >
                   {hasSelectedPath ? targetRole : 'No Path Selected Yet (Pick in Explore Paths)'}
-                </Text>
+                </div>
               </div>
-            </HStack>
-          </VStack>
+            </div>
+          </div>
 
           {/* Graphical Radial Progress Arc Gauge */}
           <div
@@ -721,7 +789,7 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
               )}
             </VStack>
           </div>
-        </HStack>
+        </div>
       </Card>
 
       {/* SECTION: Tailored Career Trajectory Suggestions */}
@@ -860,14 +928,7 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
 
       {/* MINIMAL DETAILS STATE: When user hasn't selected a path yet */}
       {!hasSelectedPath ? (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1.4fr 1fr',
-            gap: 20,
-            width: '100%',
-          }}
-        >
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-5 w-full">
           {/* Primary Action Hero Callout: Choose Your Target Career Path */}
           <div
             style={{

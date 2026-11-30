@@ -259,7 +259,7 @@ export function ManualGuidedStep({
             </Text>
           </VStack>
 
-          <Card variant="default" elevation="none" style={{ padding: '24px' }}>
+          <Card variant="default" elevation="none" style={{ padding: 'clamp(14px, 3.5vw, 24px)' }}>
             <VStack gap={4}>
               <TextInput
                 label="Current role *"
@@ -406,7 +406,7 @@ export function ManualGuidedStep({
             </Text>
           </VStack>
 
-          <Card variant="default" elevation="none" style={{ padding: '24px' }}>
+          <Card variant="default" elevation="none" style={{ padding: 'clamp(14px, 3.5vw, 24px)' }}>
             <VStack gap={4}>
               <TextInput
                 label="Target role title"
@@ -532,7 +532,7 @@ export function ManualGuidedStep({
             </Text>
           </VStack>
 
-          <Card variant="default" elevation="none" style={{ padding: '24px' }}>
+          <Card variant="default" elevation="none" style={{ padding: 'clamp(14px, 3.5vw, 24px)' }}>
             <VStack gap={4}>
               {/* Active Selected Skills */}
               <div
@@ -651,7 +651,7 @@ export function ManualGuidedStep({
             </Text>
           </VStack>
 
-          <Card variant="default" elevation="none" style={{ padding: '24px' }}>
+          <Card variant="default" elevation="none" style={{ padding: 'clamp(14px, 3.5vw, 24px)' }}>
             <VStack gap={4}>
               <TextArea
                 label="Professional summary (Optional)"

@@ -4,14 +4,7 @@ import React from 'react';
 
 export function DashboardAnalyticsChartsSkeleton() {
   return (
-    <div
-      style={{
-        display: 'grid',
-        gridTemplateColumns: 'minmax(380px, 1.2fr) minmax(340px, 1fr)',
-        gap: 20,
-        width: '100%',
-      }}
-    >
+    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-5 w-full">
       <div
         className="animate-pulse"
         style={{
