@@ -39,6 +39,21 @@ describe('ExplorePathsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     sessionStorage.clear();
+    // Default to desktop viewport in tests unless overridden
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
     global.fetch = vi.fn().mockImplementation((input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('/api/v1/career-paths/select')) {
@@ -185,6 +200,108 @@ describe('ExplorePathsPage', () => {
       expect(
         screen.getByRole('button', { name: /Retry Calibration/i }),
       ).toBeInTheDocument();
+    });
+  });
+
+  describe('Mobile Viewport (< 1024px)', () => {
+    beforeEach(() => {
+      Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        configurable: true,
+        value: vi.fn().mockImplementation((query: string) => ({
+          matches: query.includes('max-width: 1023px'),
+          media: query,
+          onchange: null,
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        })),
+      });
+    });
+
+    it('renders stacked mobile cards with title before chips, high-level details, Read more, and Set as Target buttons', async () => {
+      render(<ExplorePathsPage />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('explore-mobile-list')).toBeInTheDocument();
+      });
+
+      expect(screen.getByText('Explore paths based on your baseline')).toBeInTheDocument();
+      expect(screen.getByText('2 Paths')).toBeInTheDocument();
+
+      // Title precedes category/readiness chips inside the card
+      const titleEl = screen.getByText('Cloud Solutions Architect');
+      const chipEl = screen.getByText('84% Readiness Match');
+      expect(
+        titleEl.compareDocumentPosition(chipEl) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+
+      expect(screen.getByText('4 - 6 Months')).toBeInTheDocument();
+      expect(screen.getByText('Very High')).toBeInTheDocument();
+      expect(screen.getByText('$175k - $235k')).toBeInTheDocument();
+
+      expect(screen.getByRole('button', { name: /Read more about Cloud Solutions Architect/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Set Cloud Solutions Architect as Target/i })).toBeInTheDocument();
+    });
+
+    it('expands inline as a single-active accordion on Read more click and collapses via Read less', async () => {
+      render(<ExplorePathsPage />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('explore-mobile-list')).toBeInTheDocument();
+      });
+
+      // Expand first accordion card (AI / ML Platform Engineer)
+      fireEvent.click(
+        screen.getByRole('button', { name: /Read more about AI \/ ML Platform Engineer/i }),
+      );
+
+      expect(screen.getByTestId('explore-mobile-list')).toBeInTheDocument();
+      expect(screen.getByTestId('mobile-path-expanded-ai-ml-engineer')).toBeInTheDocument();
+      expect(
+        screen.getByText('Build infrastructure for LLM deployment and fine-tuning.'),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Python & PyTorch')).toBeInTheDocument();
+      expect(screen.getByText('Vector DBs')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /Set as Target & Update Roadmap/i }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/Advisory Trajectory:/i)).toBeInTheDocument();
+
+      // Expanding a second card closes the first accordion (one active at a time)
+      fireEvent.click(
+        screen.getByRole('button', { name: /Read more about Cloud Solutions Architect/i }),
+      );
+
+      expect(screen.queryByTestId('mobile-path-expanded-ai-ml-engineer')).not.toBeInTheDocument();
+      expect(screen.getByTestId('mobile-path-expanded-cloud-architect')).toBeInTheDocument();
+      expect(
+        screen.getByText('Design fault-tolerant, scalable architectures on cloud.'),
+      ).toBeInTheDocument();
+
+      // Collapse active accordion via Read less
+      fireEvent.click(
+        screen.getByRole('button', { name: /Show less about Cloud Solutions Architect/i }),
+      );
+      expect(screen.queryByTestId('mobile-path-expanded-cloud-architect')).not.toBeInTheDocument();
+    });
+
+    it('triggers Set as Target from a mobile list card and navigates to track page', async () => {
+      render(<ExplorePathsPage />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('explore-mobile-list')).toBeInTheDocument();
+      });
+
+      fireEvent.click(
+        screen.getByRole('button', { name: /Set Cloud Solutions Architect as Target/i }),
+      );
+
+      await waitFor(() => {
+        expect(mockPush).toHaveBeenCalledWith('/track?roadmapId=new-rm-123');
+      });
     });
   });
 });

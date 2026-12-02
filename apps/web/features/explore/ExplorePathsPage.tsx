@@ -22,7 +22,14 @@ import {
 } from 'lucide-react';
 
 import { InternalPageLayout } from '@/features/navigation/InternalPageLayout';
+import { useSidebar } from '@/features/navigation/SidebarContext';
 import { getAuthHeaders } from '@/lib/auth-headers';
+import {
+  invalidateClientCache,
+  readClientCache,
+  writeClientCache,
+} from '@/lib/client-cache';
+import { ExplorePathsMobileView } from './ExplorePathsMobileView';
 
 export interface CareerPathOption {
   id: string;
@@ -86,12 +93,43 @@ function getPathIcon(category?: string, title?: string) {
   return <Compass size={16} />;
 }
 
+interface CachedExploreData {
+  careerPaths: CareerPathOption[];
+  activeRoadmaps: ActiveRoadmapSummary[];
+}
+
 export function ExplorePathsPage() {
   const router = useRouter();
+  const { isMobile: sidebarIsMobile } = useSidebar();
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(false);
 
-  const [careerPaths, setCareerPaths] = useState<CareerPathOption[]>([]);
-  const [activeRoadmaps, setActiveRoadmaps] = useState<ActiveRoadmapSummary[]>([]);
-  const [loadingPaths, setLoadingPaths] = useState<boolean>(true);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const syncViewport = () => setIsMobileViewport(mq.matches);
+    syncViewport();
+
+    try {
+      mq.addEventListener('change', syncViewport);
+      return () => mq.removeEventListener('change', syncViewport);
+    } catch {
+      mq.addListener(syncViewport);
+      return () => mq.removeListener(syncViewport);
+    }
+  }, []);
+
+  const isMobile = sidebarIsMobile || isMobileViewport;
+  const cachedExplore = readClientCache<CachedExploreData>('explore:paths');
+
+  const [careerPaths, setCareerPaths] = useState<CareerPathOption[]>(
+    () => cachedExplore?.careerPaths ?? [],
+  );
+  const [activeRoadmaps, setActiveRoadmaps] = useState<ActiveRoadmapSummary[]>(
+    () => cachedExplore?.activeRoadmaps ?? [],
+  );
+  const [loadingPaths, setLoadingPaths] = useState<boolean>(() => !cachedExplore);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [selectedPathId, setSelectedPathId] = useState<string | null>(null);
@@ -224,6 +262,10 @@ export function ExplorePathsPage() {
         });
 
         setCareerPaths(computedPaths);
+        writeClientCache<CachedExploreData>('explore:paths', {
+          careerPaths: computedPaths,
+          activeRoadmaps: activeList,
+        });
       } catch (err: unknown) {
         const errorMsg =
           err instanceof Error
@@ -340,6 +382,10 @@ export function ExplorePathsPage() {
         }
       }
 
+      invalidateClientCache('dashboard');
+      invalidateClientCache('explore:paths');
+      invalidateClientCache('track:');
+
       router.push(
         createdData?.id
           ? `/track?roadmapId=${createdData.id}`
@@ -394,7 +440,7 @@ export function ExplorePathsPage() {
 
   return (
     <InternalPageLayout
-      fullHeight
+      fullHeight={!isMobile}
       badge="INTERACTIVE CAREER CONSTELLATION"
       badgeIcon={<Compass size={12} />}
       badgeSecondaryText={
@@ -406,7 +452,22 @@ export function ExplorePathsPage() {
       description="Hover on any career bubble radiating around your baseline to inspect skill compatibility, bridge milestones, and market trajectory."
       current="explore"
     >
-      {/* Keyframe animations for micro-movements */}
+      {isMobile ? (
+        <ExplorePathsMobileView
+          careerPaths={careerPaths}
+          activeRoadmaps={activeRoadmaps}
+          loadingPaths={loadingPaths}
+          loadError={loadError}
+          selectedPathId={selectedPathId}
+          isSubmitting={isSubmitting}
+          submitError={submitError}
+          onRetryPaths={handleRetryPaths}
+          onSelectAsTarget={(path) => void handleSelectAsTarget(path)}
+          onOpenTrack={(roadmapId) => router.push(`/track?roadmapId=${roadmapId}`)}
+        />
+      ) : (
+        <>
+          {/* Keyframe animations for micro-movements */}
       <style>{`
         @keyframes bubbleDrift1 {
           0%, 100% {
@@ -1334,6 +1395,8 @@ export function ExplorePathsPage() {
           </div>
         )}
       </div>
+        </>
+      )}
     </InternalPageLayout>
   );
 }

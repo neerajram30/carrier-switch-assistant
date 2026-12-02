@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { PanelLeftIcon } from './PanelLeftIcon';
 import { useSidebar } from './SidebarContext';
+import { invalidateClientCache } from '@/lib/client-cache';
 
 interface NavItem {
   id: string;
@@ -161,6 +162,7 @@ export function AppSidebar() {
       localStorage.removeItem('csa_user_id');
       localStorage.removeItem('career_switch_user_profile');
       sessionStorage.removeItem('csa_career_profile');
+      invalidateClientCache();
     } catch {
       // ignore
     }

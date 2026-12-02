@@ -31,6 +31,8 @@ import {
 
 import { InternalPageLayout } from '@/features/navigation/InternalPageLayout';
 import { getAuthHeaders } from '@/lib/auth-headers';
+import { readClientCache, writeClientCache } from '@/lib/client-cache';
+import { DashboardSkeleton } from './DashboardSkeleton';
 
 interface UserProfile {
   currentRole: string;
@@ -136,9 +138,19 @@ async function parseJsonSafely<T = unknown>(res: Response | null | undefined): P
   return null;
 }
 
+interface CachedDashboardData {
+  profile: UserProfile;
+  milestones: StudyMilestone[];
+  activityData: ActivityResponse | null;
+  roadmaps: Array<{ id: string; targetRole: string; progressPercent: number }>;
+  activeRoadmapId: string | null;
+  careerSuggestions: CareerSuggestion[];
+}
+
 export function DashboardPage({ initialProfile }: DashboardPageProps) {
   const router = useRouter();
   const { data: session, status } = useSession();
+  const cachedDashboard = initialProfile ? null : readClientCache<CachedDashboardData>('dashboard');
 
   // If user session is not found, navigate to login page
   useEffect(() => {
@@ -163,6 +175,7 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
 
   const [profile, setProfile] = useState<UserProfile>(() => {
     if (initialProfile) return initialProfile;
+    if (cachedDashboard?.profile) return cachedDashboard.profile;
     if (typeof window !== 'undefined') {
       try {
         const stored = sessionStorage.getItem('csa_career_profile');
@@ -185,12 +198,25 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
     }
     return DEFAULT_PROFILE;
   });
-  const [milestones, setMilestones] = useState<StudyMilestone[]>([]);
-  const [activityData, setActivityData] = useState<ActivityResponse | null>(null);
-  const [roadmaps, setRoadmaps] = useState<Array<{ id: string; targetRole: string; progressPercent: number }>>([]);
-  const [activeRoadmapId, setActiveRoadmapId] = useState<string | null>(null);
-  const [careerSuggestions, setCareerSuggestions] = useState<CareerSuggestion[]>([]);
+  const [milestones, setMilestones] = useState<StudyMilestone[]>(
+    () => cachedDashboard?.milestones ?? [],
+  );
+  const [activityData, setActivityData] = useState<ActivityResponse | null>(
+    () => cachedDashboard?.activityData ?? null,
+  );
+  const [roadmaps, setRoadmaps] = useState<
+    Array<{ id: string; targetRole: string; progressPercent: number }>
+  >(() => cachedDashboard?.roadmaps ?? []);
+  const [activeRoadmapId, setActiveRoadmapId] = useState<string | null>(
+    () => cachedDashboard?.activeRoadmapId ?? null,
+  );
+  const [careerSuggestions, setCareerSuggestions] = useState<CareerSuggestion[]>(
+    () => cachedDashboard?.careerSuggestions ?? [],
+  );
   const [roadmapError, setRoadmapError] = useState<string | null>(null);
+  const [isLoadingDashboard, setIsLoadingDashboard] = useState<boolean>(
+    () => !initialProfile && !cachedDashboard,
+  );
 
   // Load dynamically from backend PostgreSQL database for the authenticated user
   useEffect(() => {
@@ -288,8 +314,57 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
         if (activityRes && activityRes.ok) {
           setActivityData(activityDataRes);
         }
+
+        // Persist dashboard snapshot in client session cache for zero-skeleton revisit
+        if (profileData && profileData.currentRole) {
+          const nextProfile: UserProfile = {
+            currentRole: String(profileData.currentRole),
+            yearsOfExperience: String(profileData.yearsOfExperience || '0'),
+            skills: Array.isArray(profileData.skills) ? (profileData.skills as string[]) : [],
+            targetRole: roadmapData?.targetRole || String(profileData.targetRole || ''),
+            summary: String(profileData.summary || ''),
+          };
+          const mappedMilestones: StudyMilestone[] =
+            roadmapData && roadmapData.milestones
+              ? roadmapData.milestones.map((m: BackendMilestoneItem) => {
+                  let dailyTasks = m.dailyTasks;
+                  if (!dailyTasks && typeof m.description === 'string') {
+                    try {
+                      const parsed = JSON.parse(m.description);
+                      if (Array.isArray(parsed.dailyTasks)) {
+                        dailyTasks = parsed.dailyTasks;
+                      }
+                    } catch {
+                      // plain text
+                    }
+                  }
+                  return {
+                    id: m.id,
+                    week: m.weekRange,
+                    title: m.title,
+                    description: m.description,
+                    duration: m.duration,
+                    completed: m.isCompleted,
+                    category: m.category,
+                    dailyTasks: dailyTasks || [],
+                  };
+                })
+              : [];
+          writeClientCache<CachedDashboardData>('dashboard', {
+            profile: nextProfile,
+            milestones: mappedMilestones,
+            activityData: activityRes && activityRes.ok ? activityDataRes : null,
+            roadmaps: Array.isArray(roadmapData?.roadmaps) ? roadmapData.roadmaps : [],
+            activeRoadmapId: roadmapData?.id || null,
+            careerSuggestions: Array.isArray(pathsData) ? pathsData : [],
+          });
+        }
       } catch (err: unknown) {
         setRoadmapError(err instanceof Error ? err.message : 'Failed to connect to API');
+      } finally {
+        if (isMounted) {
+          setIsLoadingDashboard(false);
+        }
       }
     }
 
@@ -461,6 +536,10 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
       current="dashboard"
       maxWidth='100%'
     >
+      {isLoadingDashboard ? (
+        <DashboardSkeleton />
+      ) : (
+        <>
       {roadmapError && (
         <div
           style={{
@@ -1168,6 +1247,8 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
             </VStack>
           </Card>
         </VStack>
+      )}
+        </>
       )}
     </InternalPageLayout>
   );

@@ -1,6 +1,8 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { TrackRoadmapPage } from '@/features/track/TrackRoadmapPage';
+import { TrackRoadmapSkeleton } from '@/features/track/TrackRoadmapSkeleton';
+import { InternalPageLayout } from '@/features/navigation/InternalPageLayout';
 import DashboardLayout from '@/components/DashboardLayout';
 
 export const metadata: Metadata = {
@@ -14,19 +16,15 @@ export default function TrackRoadmapRoute() {
     <DashboardLayout>
       <Suspense
         fallback={
-          <div
-            style={{
-              minHeight: '100vh',
-              background: 'var(--color-void-black, #0f101a)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--color-periwinkle-glow, #98a4f7)',
-              fontSize: '0.95rem',
-            }}
+          <InternalPageLayout
+            badge="ROADMAP EXECUTION TRACKER // DAILY SPRINT LOG"
+            badgeSecondaryText="Daily Learning & Micro-Task Engine"
+            title="Track Roadmap Progress"
+            current="track"
+            maxWidth="100%"
           >
-            Loading Roadmap Telemetry...
-          </div>
+            <TrackRoadmapSkeleton />
+          </InternalPageLayout>
         }
       >
         <TrackRoadmapPage />

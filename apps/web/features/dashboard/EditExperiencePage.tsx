@@ -33,6 +33,12 @@ import type {
 } from '@/features/onboarding/types';
 
 import { InternalPageLayout } from '@/features/navigation/InternalPageLayout';
+import { ReviewPageSkeleton } from '@/features/onboarding/components/ReviewPageSkeleton';
+import {
+  invalidateClientCache,
+  readClientCache,
+  writeClientCache,
+} from '@/lib/client-cache';
 
 interface EditExperiencePageProps {
   initialData?: ExtractedCareerData;
@@ -65,9 +71,14 @@ export function EditExperiencePage({
     router = null;
   }
 
+  const cachedExperience = initialData
+    ? null
+    : readClientCache<ExtractedCareerData>('experience:profile');
+
   const [extractedData, setExtractedData] = useState<ExtractedCareerData>(
-    () => initialData || { ...DEFAULT_SAMPLE },
+    () => initialData || cachedExperience || { ...DEFAULT_SAMPLE },
   );
+  const [isLoadingProfile, setIsLoadingProfile] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState<boolean>(false);
@@ -93,14 +104,18 @@ export function EditExperiencePage({
       await new Promise((resolve) => setTimeout(resolve, 0));
       if (!isMounted) return;
 
+      let hasLocalData = Boolean(cachedExperience);
+
       const fromStorage = getExtractedDataFromStorage();
       if (fromStorage) {
+        hasLocalData = true;
         setExtractedData((prev) => ({ ...prev, ...fromStorage }));
       }
 
       try {
         const storedProfile = sessionStorage.getItem('csa_career_profile');
         if (storedProfile) {
+          hasLocalData = true;
           const parsed = JSON.parse(storedProfile);
           setExtractedData((prev) => ({
             ...prev,
@@ -127,6 +142,10 @@ export function EditExperiencePage({
         // Fallback silently
       }
 
+      if (!hasLocalData && isMounted) {
+        setIsLoadingProfile(true);
+      }
+
       // Fetch canonical career profile directly from PostgreSQL database if available
       try {
         const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
@@ -136,30 +155,38 @@ export function EditExperiencePage({
         if (res.ok && isMounted) {
           const profile = await res.json();
           if (profile) {
-            setExtractedData((prev) => ({
-              ...prev,
-              currentRole: profile.currentRole || prev.currentRole,
-              yearsOfExperience: Number(profile.yearsOfExperience) || prev.yearsOfExperience,
-              skills: profile.skills && profile.skills.length > 0 ? profile.skills : prev.skills,
-              targetRole: profile.targetRole || prev.targetRole,
-              summary: profile.summary || prev.summary,
-              workExperience:
-                Array.isArray(profile.workExperience) && profile.workExperience.length > 0
-                  ? profile.workExperience
-                  : prev.workExperience,
-              education:
-                Array.isArray(profile.education) && profile.education.length > 0
-                  ? profile.education
-                  : prev.education,
-              projects:
-                Array.isArray(profile.projects) && profile.projects.length > 0
-                  ? profile.projects
-                  : prev.projects,
-            }));
+            setExtractedData((prev) => {
+              const next: ExtractedCareerData = {
+                ...prev,
+                currentRole: profile.currentRole || prev.currentRole,
+                yearsOfExperience: Number(profile.yearsOfExperience) || prev.yearsOfExperience,
+                skills: profile.skills && profile.skills.length > 0 ? profile.skills : prev.skills,
+                targetRole: profile.targetRole || prev.targetRole,
+                summary: profile.summary || prev.summary,
+                workExperience:
+                  Array.isArray(profile.workExperience) && profile.workExperience.length > 0
+                    ? profile.workExperience
+                    : prev.workExperience,
+                education:
+                  Array.isArray(profile.education) && profile.education.length > 0
+                    ? profile.education
+                    : prev.education,
+                projects:
+                  Array.isArray(profile.projects) && profile.projects.length > 0
+                    ? profile.projects
+                    : prev.projects,
+              };
+              writeClientCache('experience:profile', next);
+              return next;
+            });
           }
         }
       } catch {
         // Keep fallback data
+      } finally {
+        if (isMounted) {
+          setIsLoadingProfile(false);
+        }
       }
     }
 
@@ -168,7 +195,7 @@ export function EditExperiencePage({
     return () => {
       isMounted = false;
     };
-  }, [initialData]);
+  }, [initialData, cachedExperience]);
 
   const handleConfirm = async (
     profile: CareerProfileData,
@@ -199,6 +226,10 @@ export function EditExperiencePage({
 
     try {
       await saveProfileFn(fullProfileToSave, true);
+      writeClientCache('experience:profile', fullData);
+      invalidateClientCache('dashboard');
+      invalidateClientCache('explore:paths');
+      invalidateClientCache('track:');
       setSaveSuccess(true);
       setTimeout(() => {
         router?.push('/');
@@ -322,6 +353,10 @@ export function EditExperiencePage({
     } finally {
       // Recreate experience section with new resume data
       setExtractedData(processedData);
+      writeClientCache('experience:profile', processedData);
+      invalidateClientCache('dashboard');
+      invalidateClientCache('explore:paths');
+      invalidateClientCache('track:');
       setReuploadCount((prev) => prev + 1);
       setIsSaving(false);
       setIsReuploadDialogOpen(false);
@@ -412,18 +447,22 @@ export function EditExperiencePage({
       )}
 
       {/* Editable Experience & Profile Review Component */}
-      <ExtractedDataReviewStep
-        key={reuploadCount}
-        initialData={extractedData}
-        onConfirm={handleConfirm}
-        onBack={() => router?.push('/')}
-        onReuploadResume={() => setIsReuploadDialogOpen(true)}
-        isSaving={isSaving}
-        saveError={saveError}
-        onClearError={() => setSaveError(null)}
-        hideBottomBar={true}
-        hideTopHeader={true}
-      />
+      {isLoadingProfile ? (
+        <ReviewPageSkeleton hideTopHeader />
+      ) : (
+        <ExtractedDataReviewStep
+          key={reuploadCount}
+          initialData={extractedData}
+          onConfirm={handleConfirm}
+          onBack={() => router?.push('/')}
+          onReuploadResume={() => setIsReuploadDialogOpen(true)}
+          isSaving={isSaving}
+          saveError={saveError}
+          onClearError={() => setSaveError(null)}
+          hideBottomBar={true}
+          hideTopHeader={true}
+        />
+      )}
 
       {/* Re-upload Resume Dialog Modal */}
       {isReuploadDialogOpen && (
