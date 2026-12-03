@@ -14,7 +14,7 @@ export interface InternalNavbarProps {
    */
   title?: string;
   /**
-   * Current navigation section key ('dashboard' | 'explore' | 'track' | 'experience').
+   * Current navigation section key ('dashboard' | 'explore' | 'track' | 'experience' | 'settings').
    */
   current?: string;
   /**
@@ -70,6 +70,8 @@ export function InternalNavbar({
       pathname?.includes("/experience")
     )
       return "Profile";
+    if (current === "settings" || pathname?.includes("/settings"))
+      return "Settings";
     return "Dashboard Overview";
   };
 

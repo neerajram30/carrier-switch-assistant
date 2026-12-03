@@ -9,7 +9,7 @@ import { HStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { Compass, Upload } from 'lucide-react';
 
-export type InternalPageKey = 'dashboard' | 'explore' | 'experience' | 'track';
+export type InternalPageKey = 'dashboard' | 'explore' | 'experience' | 'track' | 'settings';
 
 export interface InternalPageActionsProps {
   current?: InternalPageKey;

@@ -54,6 +54,12 @@ describe('InternalNavbar', () => {
     expect(screen.getByText('Explore Paths')).toBeInTheDocument();
   });
 
+  it('infers Settings label when pathname is /dashboard/settings', () => {
+    mockPathname = '/dashboard/settings';
+    render(<InternalNavbar />);
+    expect(screen.getByText('Settings')).toBeInTheDocument();
+  });
+
   it('renders custom title override when provided in breadcrumb', () => {
     render(<InternalNavbar title="Career Diagnostic" />);
     expect(screen.getByText('Career Diagnostic')).toBeInTheDocument();

@@ -182,6 +182,45 @@ describe('NextAuth JWT Session Management & Security', () => {
       expect(session.user.id).toBe('user-uuid-5678');
       expect(session.user.apiToken).toBe('signed-bearer-token-999');
       expect(session.user.email).toBe('engineer@company.com');
+      expect(session.user.role).toBe('user');
+    });
+
+    it('assigns admin role in JWT and session for neerajramachandran30@gmail.com', async () => {
+      const jwtCallback = authConfig.callbacks?.jwt;
+      const sessionCallback = authConfig.callbacks?.session;
+
+      type JwtCallbackFn = (params: {
+        token: Record<string, unknown>;
+        user?: Record<string, unknown>;
+      }) => Promise<Record<string, unknown>>;
+      type SessionCallbackFn = (params: {
+        session: { user: Record<string, unknown>; expires: string };
+        token: Record<string, unknown>;
+      }) => Promise<{ user: Record<string, unknown>; expires: string }>;
+
+      const token = await (jwtCallback as unknown as JwtCallbackFn)({
+        token: {},
+        user: {
+          id: 'admin-uuid-1',
+          email: 'neerajramachandran30@gmail.com',
+          name: 'Neeraj Ramachandran',
+        },
+      });
+
+      expect(token.role).toBe('admin');
+
+      const session = await (sessionCallback as unknown as SessionCallbackFn)({
+        session: {
+          user: {
+            name: 'Neeraj Ramachandran',
+            email: 'neerajramachandran30@gmail.com',
+          },
+          expires: new Date(Date.now() + 86400000).toISOString(),
+        },
+        token,
+      });
+
+      expect(session.user.role).toBe('admin');
     });
   });
 
