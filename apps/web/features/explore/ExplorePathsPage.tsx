@@ -22,7 +22,14 @@ import {
 } from 'lucide-react';
 
 import { InternalPageLayout } from '@/features/navigation/InternalPageLayout';
+import { useSidebar } from '@/features/navigation/SidebarContext';
 import { getAuthHeaders } from '@/lib/auth-headers';
+import {
+  invalidateClientCache,
+  readClientCache,
+  writeClientCache,
+} from '@/lib/client-cache';
+import { ExplorePathsMobileView } from './ExplorePathsMobileView';
 
 export interface CareerPathOption {
   id: string;
@@ -86,12 +93,43 @@ function getPathIcon(category?: string, title?: string) {
   return <Compass size={16} />;
 }
 
+interface CachedExploreData {
+  careerPaths: CareerPathOption[];
+  activeRoadmaps: ActiveRoadmapSummary[];
+}
+
 export function ExplorePathsPage() {
   const router = useRouter();
+  const { isMobile: sidebarIsMobile } = useSidebar();
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(false);
 
-  const [careerPaths, setCareerPaths] = useState<CareerPathOption[]>([]);
-  const [activeRoadmaps, setActiveRoadmaps] = useState<ActiveRoadmapSummary[]>([]);
-  const [loadingPaths, setLoadingPaths] = useState<boolean>(true);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const syncViewport = () => setIsMobileViewport(mq.matches);
+    syncViewport();
+
+    try {
+      mq.addEventListener('change', syncViewport);
+      return () => mq.removeEventListener('change', syncViewport);
+    } catch {
+      mq.addListener(syncViewport);
+      return () => mq.removeListener(syncViewport);
+    }
+  }, []);
+
+  const isMobile = sidebarIsMobile || isMobileViewport;
+  const cachedExplore = readClientCache<CachedExploreData>('explore:paths');
+
+  const [careerPaths, setCareerPaths] = useState<CareerPathOption[]>(
+    () => cachedExplore?.careerPaths ?? [],
+  );
+  const [activeRoadmaps, setActiveRoadmaps] = useState<ActiveRoadmapSummary[]>(
+    () => cachedExplore?.activeRoadmaps ?? [],
+  );
+  const [loadingPaths, setLoadingPaths] = useState<boolean>(() => !cachedExplore);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [selectedPathId, setSelectedPathId] = useState<string | null>(null);
@@ -224,6 +262,10 @@ export function ExplorePathsPage() {
         });
 
         setCareerPaths(computedPaths);
+        writeClientCache<CachedExploreData>('explore:paths', {
+          careerPaths: computedPaths,
+          activeRoadmaps: activeList,
+        });
       } catch (err: unknown) {
         const errorMsg =
           err instanceof Error
@@ -340,10 +382,14 @@ export function ExplorePathsPage() {
         }
       }
 
+      invalidateClientCache('dashboard');
+      invalidateClientCache('explore:paths');
+      invalidateClientCache('track:');
+
       router.push(
         createdData?.id
-          ? `/dashboard/track?roadmapId=${createdData.id}`
-          : '/dashboard/track',
+          ? `/track?roadmapId=${createdData.id}`
+          : '/track',
       );
     } catch (err: unknown) {
       const errorMsg =
@@ -394,7 +440,7 @@ export function ExplorePathsPage() {
 
   return (
     <InternalPageLayout
-      fullHeight
+      fullHeight={!isMobile}
       badge="INTERACTIVE CAREER CONSTELLATION"
       badgeIcon={<Compass size={12} />}
       badgeSecondaryText={
@@ -406,7 +452,22 @@ export function ExplorePathsPage() {
       description="Hover on any career bubble radiating around your baseline to inspect skill compatibility, bridge milestones, and market trajectory."
       current="explore"
     >
-      {/* Keyframe animations for micro-movements */}
+      {isMobile ? (
+        <ExplorePathsMobileView
+          careerPaths={careerPaths}
+          activeRoadmaps={activeRoadmaps}
+          loadingPaths={loadingPaths}
+          loadError={loadError}
+          selectedPathId={selectedPathId}
+          isSubmitting={isSubmitting}
+          submitError={submitError}
+          onRetryPaths={handleRetryPaths}
+          onSelectAsTarget={(path) => void handleSelectAsTarget(path)}
+          onOpenTrack={(roadmapId) => router.push(`/track?roadmapId=${roadmapId}`)}
+        />
+      ) : (
+        <>
+          {/* Keyframe animations for micro-movements */}
       <style>{`
         @keyframes bubbleDrift1 {
           0%, 100% {
@@ -946,86 +1007,39 @@ export function ExplorePathsPage() {
               boxSizing: 'border-box',
             }}
           >
-            {/* Pod Header Bar */}
+            {/* Topmost Item: Close Button */}
             <div
               style={{
                 display: 'flex',
+                justifyContent: 'flex-end',
                 alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: 6,
+                width: '100%',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span
-                  style={{
-                    fontSize: '0.67rem',
-                    fontWeight: 600,
-                    color: 'var(--color-periwinkle-glow, #98a4f7)',
-                    background: 'rgba(91, 99, 211, 0.18)',
-                    border: '1px solid rgba(152, 164, 247, 0.3)',
-                    padding: '2px 7px',
-                    borderRadius: 9999,
-                    letterSpacing: '0.04em',
-                    textTransform: 'uppercase',
-                  }}
-                >
-                  {activePath.category}
-                </span>
-
-                {matchingActiveRoadmap ? (
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      padding: '2px 7px',
-                      borderRadius: 9999,
-                      background: 'rgba(34, 197, 94, 0.22)',
-                      border: '1px solid rgba(74, 222, 128, 0.45)',
-                      fontSize: '0.7rem',
-                      fontWeight: 600,
-                      color: '#4ADE80',
-                    }}
-                  >
-                    <CheckCircle2 size={11} />
-                    <span>Active • {matchingActiveRoadmap.progressPercent}%</span>
-                  </div>
-                ) : (
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      padding: '2px 7px',
-                      borderRadius: 9999,
-                      background: 'rgba(134, 239, 172, 0.15)',
-                      border: '1px solid rgba(134, 239, 172, 0.3)',
-                      fontSize: '0.7rem',
-                      fontWeight: 600,
-                      color: '#86EFAC',
-                    }}
-                  >
-                    <CheckCircle2 size={11} />
-                    <span>{activePath.matchScore}% Readiness Match</span>
-                  </div>
-                )}
-              </div>
-
               <button
                 type="button"
                 onClick={() => setActivePodId(null)}
                 aria-label="Close pod"
                 style={{
-                  background: 'transparent',
-                  border: 'none',
+                  background: 'rgba(255, 255, 255, 0.05)',
+                  border: '1px solid rgba(255, 255, 255, 0.08)',
                   color: 'var(--color-muted-steel, #646e87)',
                   cursor: 'pointer',
-                  padding: 3,
-                  borderRadius: 4,
+                  width: 24,
+                  height: 24,
+                  borderRadius: 6,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
+                  transition: 'all 0.15s ease',
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.color = '#ffffff';
+                  e.currentTarget.style.background = 'rgba(255, 255, 255, 0.12)';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.color = 'var(--color-muted-steel, #646e87)';
+                  e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)';
                 }}
               >
                 <X size={14} />
@@ -1033,21 +1047,95 @@ export function ExplorePathsPage() {
             </div>
 
             {/* Title & Description */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <Heading
                 level={2}
                 weight="semibold"
-                style={{ fontSize: '1.1rem', color: '#ffffff', margin: 0 }}
+                style={{ fontSize: '1.12rem', color: '#ffffff', margin: 0 }}
               >
                 {activePath.title}
               </Heading>
               <Text
                 type="supporting"
                 color="secondary"
-                style={{ fontSize: '0.77rem', lineHeight: 1.45, margin: 0 }}
+                style={{ fontSize: '0.78rem', lineHeight: 1.45, margin: 0 }}
               >
                 {activePath.description}
               </Text>
+            </div>
+
+            {/* Chips: Category & Readiness Match (After Description in a Single Line) */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                overflowX: 'auto',
+                scrollbarWidth: 'none',
+                flexWrap: 'nowrap',
+                width: '100%',
+                boxSizing: 'border-box',
+              }}
+            >
+              <span
+                style={{
+                  fontSize: '0.67rem',
+                  fontWeight: 600,
+                  color: 'var(--color-periwinkle-glow, #98a4f7)',
+                  background: 'rgba(91, 99, 211, 0.18)',
+                  border: '1px solid rgba(152, 164, 247, 0.3)',
+                  padding: '3px 8px',
+                  borderRadius: 9999,
+                  letterSpacing: '0.04em',
+                  textTransform: 'uppercase',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                }}
+              >
+                {activePath.category}
+              </span>
+
+              {matchingActiveRoadmap ? (
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    padding: '3px 8px',
+                    borderRadius: 9999,
+                    background: 'rgba(34, 197, 94, 0.22)',
+                    border: '1px solid rgba(74, 222, 128, 0.45)',
+                    fontSize: '0.7rem',
+                    fontWeight: 600,
+                    color: '#4ADE80',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                  }}
+                >
+                  <CheckCircle2 size={11} />
+                  <span>Active • {matchingActiveRoadmap.progressPercent}%</span>
+                </div>
+              ) : (
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    padding: '3px 8px',
+                    borderRadius: 9999,
+                    background: 'rgba(134, 239, 172, 0.15)',
+                    border: '1px solid rgba(134, 239, 172, 0.3)',
+                    fontSize: '0.7rem',
+                    fontWeight: 600,
+                    color: '#86EFAC',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                  }}
+                >
+                  <CheckCircle2 size={11} />
+                  <span>{activePath.matchScore}% Readiness Match</span>
+                </div>
+              )}
             </div>
 
             {/* Key Metrics Mini-Grid */}
@@ -1219,7 +1307,7 @@ export function ExplorePathsPage() {
                 type="button"
                 id="open-in-track-btn"
                 onClick={() =>
-                  router.push(`/dashboard/track?roadmapId=${matchingActiveRoadmap.id}`)
+                  router.push(`/track?roadmapId=${matchingActiveRoadmap.id}`)
                 }
                 style={{
                   width: '100%',
@@ -1307,6 +1395,8 @@ export function ExplorePathsPage() {
           </div>
         )}
       </div>
+        </>
+      )}
     </InternalPageLayout>
   );
 }

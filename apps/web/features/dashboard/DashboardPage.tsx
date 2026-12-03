@@ -7,11 +7,10 @@ import { useSession } from 'next-auth/react';
 import { Card } from '@astryxdesign/core/Card';
 import { Heading } from '@astryxdesign/core/Heading';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
-import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Text } from '@astryxdesign/core/Text';
 import { Token } from '@astryxdesign/core/Token';
 import dynamic from 'next/dynamic';
-import { DashboardAnalyticsChartsSkeleton } from './DashboardAnalyticsCharts';
+import { DashboardAnalyticsChartsSkeleton } from './DashboardAnalyticsChartsSkeleton';
 
 const DashboardAnalyticsCharts = dynamic(
   () => import('./DashboardAnalyticsCharts'),
@@ -21,18 +20,19 @@ const DashboardAnalyticsCharts = dynamic(
   }
 );
 import {
-  BarChart3,
+  ArrowRight,
   Compass,
   Flame,
   Layers,
   Sparkles,
-  TrendingUp,
   Upload,
   Zap,
 } from 'lucide-react';
 
 import { InternalPageLayout } from '@/features/navigation/InternalPageLayout';
 import { getAuthHeaders } from '@/lib/auth-headers';
+import { readClientCache, writeClientCache } from '@/lib/client-cache';
+import { DashboardSkeleton } from './DashboardSkeleton';
 
 interface UserProfile {
   currentRole: string;
@@ -138,9 +138,19 @@ async function parseJsonSafely<T = unknown>(res: Response | null | undefined): P
   return null;
 }
 
+interface CachedDashboardData {
+  profile: UserProfile;
+  milestones: StudyMilestone[];
+  activityData: ActivityResponse | null;
+  roadmaps: Array<{ id: string; targetRole: string; progressPercent: number }>;
+  activeRoadmapId: string | null;
+  careerSuggestions: CareerSuggestion[];
+}
+
 export function DashboardPage({ initialProfile }: DashboardPageProps) {
   const router = useRouter();
   const { data: session, status } = useSession();
+  const cachedDashboard = initialProfile ? null : readClientCache<CachedDashboardData>('dashboard');
 
   // If user session is not found, navigate to login page
   useEffect(() => {
@@ -163,13 +173,50 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
     }
   }, [session]);
 
-  const [profile, setProfile] = useState<UserProfile>(() => initialProfile || DEFAULT_PROFILE);
-  const [milestones, setMilestones] = useState<StudyMilestone[]>([]);
-  const [activityData, setActivityData] = useState<ActivityResponse | null>(null);
-  const [roadmaps, setRoadmaps] = useState<Array<{ id: string; targetRole: string; progressPercent: number }>>([]);
-  const [activeRoadmapId, setActiveRoadmapId] = useState<string | null>(null);
-  const [careerSuggestions, setCareerSuggestions] = useState<CareerSuggestion[]>([]);
+  const [profile, setProfile] = useState<UserProfile>(() => {
+    if (initialProfile) return initialProfile;
+    if (cachedDashboard?.profile) return cachedDashboard.profile;
+    if (typeof window !== 'undefined') {
+      try {
+        const stored = sessionStorage.getItem('csa_career_profile');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (parsed && parsed.currentRole) {
+            return {
+              ...DEFAULT_PROFILE,
+              currentRole: String(parsed.currentRole),
+              yearsOfExperience: String(parsed.yearsOfExperience || '0'),
+              skills: Array.isArray(parsed.skills) ? (parsed.skills as string[]) : [],
+              targetRole: String(parsed.targetRole || ''),
+              summary: String(parsed.summary || ''),
+            };
+          }
+        }
+      } catch {
+        // ignore fallback
+      }
+    }
+    return DEFAULT_PROFILE;
+  });
+  const [milestones, setMilestones] = useState<StudyMilestone[]>(
+    () => cachedDashboard?.milestones ?? [],
+  );
+  const [activityData, setActivityData] = useState<ActivityResponse | null>(
+    () => cachedDashboard?.activityData ?? null,
+  );
+  const [roadmaps, setRoadmaps] = useState<
+    Array<{ id: string; targetRole: string; progressPercent: number }>
+  >(() => cachedDashboard?.roadmaps ?? []);
+  const [activeRoadmapId, setActiveRoadmapId] = useState<string | null>(
+    () => cachedDashboard?.activeRoadmapId ?? null,
+  );
+  const [careerSuggestions, setCareerSuggestions] = useState<CareerSuggestion[]>(
+    () => cachedDashboard?.careerSuggestions ?? [],
+  );
   const [roadmapError, setRoadmapError] = useState<string | null>(null);
+  const [isLoadingDashboard, setIsLoadingDashboard] = useState<boolean>(
+    () => !initialProfile && !cachedDashboard,
+  );
 
   // Load dynamically from backend PostgreSQL database for the authenticated user
   useEffect(() => {
@@ -189,93 +236,74 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
 
         if (!isMounted) return;
 
-        // 1. Process User Career Profile from Database
-        if (profileRes && profileRes.ok) {
-          const profileData = await parseJsonSafely<Record<string, unknown>>(profileRes);
-          if (profileData && profileData.currentRole) {
-            setProfile({
-              currentRole: String(profileData.currentRole),
-              yearsOfExperience: String(profileData.yearsOfExperience || '0'),
-              skills: Array.isArray(profileData.skills) ? (profileData.skills as string[]) : [],
-              targetRole: String(profileData.targetRole || ''),
-              summary: String(profileData.summary || ''),
-            });
+        // Parse all responses in parallel so state updates can be batched atomically
+        const [profileData, pathsData, roadmapData, activityDataRes] = await Promise.all([
+          profileRes && profileRes.ok ? parseJsonSafely<Record<string, unknown>>(profileRes) : null,
+          pathsRes && pathsRes.ok ? parseJsonSafely<CareerSuggestion[]>(pathsRes) : null,
+          roadmapRes && roadmapRes.ok ? parseJsonSafely<BackendRoadmapResponse>(roadmapRes) : null,
+          activityRes && activityRes.ok ? parseJsonSafely<ActivityResponse>(activityRes) : null,
+        ]);
 
-            // Persist to session storage for instant reload hydration
-            try {
-              sessionStorage.setItem('csa_career_profile', JSON.stringify(profileData));
-            } catch {
-              // ignore
-            }
-          }
-        } else if (!initialProfile) {
-          // Asynchronously restore cached profile from session storage if available
+        if (!isMounted) return;
+
+        // 1. Process User Career Profile from Database
+        if (profileData && profileData.currentRole) {
+          setProfile({
+            currentRole: String(profileData.currentRole),
+            yearsOfExperience: String(profileData.yearsOfExperience || '0'),
+            skills: Array.isArray(profileData.skills) ? (profileData.skills as string[]) : [],
+            targetRole: String(profileData.targetRole || ''),
+            summary: String(profileData.summary || ''),
+          });
+
+          // Persist to session storage for instant reload hydration
           try {
-            const stored = sessionStorage.getItem('csa_career_profile');
-            if (stored) {
-              const parsed = JSON.parse(stored);
-              if (parsed && parsed.currentRole) {
-                setProfile({
-                  ...DEFAULT_PROFILE,
-                  currentRole: String(parsed.currentRole),
-                  yearsOfExperience: String(parsed.yearsOfExperience || DEFAULT_PROFILE.yearsOfExperience),
-                  skills: Array.isArray(parsed.skills) && parsed.skills.length > 0 ? (parsed.skills as string[]) : DEFAULT_PROFILE.skills,
-                  targetRole: String(parsed.targetRole || DEFAULT_PROFILE.targetRole),
-                  summary: String(parsed.summary || DEFAULT_PROFILE.summary),
-                });
-              }
-            }
+            sessionStorage.setItem('csa_career_profile', JSON.stringify(profileData));
           } catch {
-            // Ignore fallback
+            // ignore
           }
         }
 
         // 2. Process User Career Suggestions
-        if (pathsRes && pathsRes.ok) {
-          const pathsData = await parseJsonSafely<CareerSuggestion[]>(pathsRes);
-          if (Array.isArray(pathsData)) {
-            setCareerSuggestions(pathsData);
-          }
+        if (Array.isArray(pathsData)) {
+          setCareerSuggestions(pathsData);
         }
 
         // 3. Process User Roadmap Milestones & Telemetry
-        if (roadmapRes && roadmapRes.ok) {
-          const data = await parseJsonSafely<BackendRoadmapResponse>(roadmapRes);
-          if (data && data.milestones) {
-            setMilestones(
-              data.milestones.map((m: BackendMilestoneItem) => {
-                let dailyTasks = m.dailyTasks;
-                if (!dailyTasks && typeof m.description === 'string') {
-                  try {
-                    const parsed = JSON.parse(m.description);
-                    if (Array.isArray(parsed.dailyTasks)) {
-                      dailyTasks = parsed.dailyTasks;
-                    }
-                  } catch {
-                    // plain text
+        if (roadmapData && roadmapData.milestones) {
+          setMilestones(
+            roadmapData.milestones.map((m: BackendMilestoneItem) => {
+              let dailyTasks = m.dailyTasks;
+              if (!dailyTasks && typeof m.description === 'string') {
+                try {
+                  const parsed = JSON.parse(m.description);
+                  if (Array.isArray(parsed.dailyTasks)) {
+                    dailyTasks = parsed.dailyTasks;
                   }
+                } catch {
+                  // plain text
                 }
-                return {
-                  id: m.id,
-                  week: m.weekRange,
-                  title: m.title,
-                  description: m.description,
-                  duration: m.duration,
-                  completed: m.isCompleted,
-                  category: m.category,
-                  dailyTasks: dailyTasks || [],
-                };
-              }),
-            );
-            if (data.targetRole) {
-              setProfile((prev) => ({ ...prev, targetRole: data.targetRole }));
-            }
-            if (Array.isArray(data.roadmaps)) {
-              setRoadmaps(data.roadmaps);
-            }
-            if (data.id) {
-              setActiveRoadmapId(data.id);
-            }
+              }
+              return {
+                id: m.id,
+                week: m.weekRange,
+                title: m.title,
+                description: m.description,
+                duration: m.duration,
+                completed: m.isCompleted,
+                category: m.category,
+                dailyTasks: dailyTasks || [],
+              };
+            }),
+          );
+          if (roadmapData.targetRole) {
+            setProfile((prev) => ({ ...prev, targetRole: roadmapData.targetRole }));
+          }
+          if (Array.isArray(roadmapData.roadmaps)) {
+            setRoadmaps(roadmapData.roadmaps);
+          }
+          if (roadmapData.id) {
+            setActiveRoadmapId(roadmapData.id);
           }
         } else if (roadmapRes && !roadmapRes.ok) {
           const errData = (await parseJsonSafely<{ message?: string }>(roadmapRes)) || {};
@@ -284,13 +312,59 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
 
         // 4. Process Learning Streak Activity
         if (activityRes && activityRes.ok) {
-          const act = await parseJsonSafely<ActivityResponse>(activityRes);
-          if (act) {
-            setActivityData(act);
-          }
+          setActivityData(activityDataRes);
+        }
+
+        // Persist dashboard snapshot in client session cache for zero-skeleton revisit
+        if (profileData && profileData.currentRole) {
+          const nextProfile: UserProfile = {
+            currentRole: String(profileData.currentRole),
+            yearsOfExperience: String(profileData.yearsOfExperience || '0'),
+            skills: Array.isArray(profileData.skills) ? (profileData.skills as string[]) : [],
+            targetRole: roadmapData?.targetRole || String(profileData.targetRole || ''),
+            summary: String(profileData.summary || ''),
+          };
+          const mappedMilestones: StudyMilestone[] =
+            roadmapData && roadmapData.milestones
+              ? roadmapData.milestones.map((m: BackendMilestoneItem) => {
+                  let dailyTasks = m.dailyTasks;
+                  if (!dailyTasks && typeof m.description === 'string') {
+                    try {
+                      const parsed = JSON.parse(m.description);
+                      if (Array.isArray(parsed.dailyTasks)) {
+                        dailyTasks = parsed.dailyTasks;
+                      }
+                    } catch {
+                      // plain text
+                    }
+                  }
+                  return {
+                    id: m.id,
+                    week: m.weekRange,
+                    title: m.title,
+                    description: m.description,
+                    duration: m.duration,
+                    completed: m.isCompleted,
+                    category: m.category,
+                    dailyTasks: dailyTasks || [],
+                  };
+                })
+              : [];
+          writeClientCache<CachedDashboardData>('dashboard', {
+            profile: nextProfile,
+            milestones: mappedMilestones,
+            activityData: activityRes && activityRes.ok ? activityDataRes : null,
+            roadmaps: Array.isArray(roadmapData?.roadmaps) ? roadmapData.roadmaps : [],
+            activeRoadmapId: roadmapData?.id || null,
+            careerSuggestions: Array.isArray(pathsData) ? pathsData : [],
+          });
         }
       } catch (err: unknown) {
         setRoadmapError(err instanceof Error ? err.message : 'Failed to connect to API');
+      } finally {
+        if (isMounted) {
+          setIsLoadingDashboard(false);
+        }
       }
     }
 
@@ -406,22 +480,24 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
       }, 0);
   }, [milestones]);
 
-  // 12-week heatmap data (84 days)
-  const heatmapDays = useMemo(() => {
-    if (activityData && activityData.activity && activityData.activity.length > 0) {
-      return activityData.activity;
-    }
-    // Initialize 84 days with zero activity when no activity is logged yet
+  const [fallbackHeatmapDays] = useState(() => {
     const days: Array<{ date: string; count: number; level: number }> = [];
     const now = new Date();
     for (let i = 83; i >= 0; i--) {
       const d = new Date(now);
       d.setDate(d.getDate() - i);
-      const iso = d.toISOString().split('T')[0];
-      days.push({ date: iso, count: 0, level: 0 });
+      days.push({ date: d.toISOString().split('T')[0], count: 0, level: 0 });
     }
     return days;
-  }, [activityData]);
+  });
+
+  // 12-week heatmap data (84 days)
+  const heatmapDays = useMemo(() => {
+    if (activityData && activityData.activity && activityData.activity.length > 0) {
+      return activityData.activity;
+    }
+    return fallbackHeatmapDays;
+  }, [activityData, fallbackHeatmapDays]);
 
   // Group 84 days into 12 columns of 7 rows (weeks)
   const heatmapWeeks = useMemo(() => {
@@ -460,6 +536,10 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
       current="dashboard"
       maxWidth='100%'
     >
+      {isLoadingDashboard ? (
+        <DashboardSkeleton />
+      ) : (
+        <>
       {roadmapError && (
         <div
           style={{
@@ -487,58 +567,92 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
           background: 'var(--color-carbon-surface, #151621)',
           border: '1px solid var(--color-gunmetal, #1f2433)',
           boxShadow: 'var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)',
-          padding: '24px 28px',
+          padding: '20px clamp(16px, 2.5vw, 26px)',
         }}
       >
-        <HStack justify="between" align="center" wrap="wrap" gap={4}>
-          <VStack gap={2} style={{ flex: 1, minWidth: 280 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span
-                style={{
-                  fontSize: '0.75rem',
-                  color: 'var(--color-periwinkle-glow, #98a4f7)',
-                  fontWeight: 600,
-                  letterSpacing: '0.06em',
-                  textTransform: 'uppercase',
-                }}
-              >
-                ROADMAP STUDY PROGRESS // BASELINE LOCKED
-              </span>
-              <span style={{ color: 'var(--color-muted-steel, #646e87)' }}>•</span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                <StatusDot variant="success" label="Active" />
-                <span style={{ fontSize: '0.75rem', color: '#86EFAC', fontWeight: 500 }}>
-                  Baseline Ready
-                </span>
-              </div>
-            </div>
-
-            <Heading level={1} weight="bold">
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 20,
+          }}
+        >
+          <div
+            style={{
+              flex: '1 1 320px',
+              minWidth: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+            }}
+          >
+            <h2
+              style={{
+                fontFamily:
+                  'var(--font-helvetica-now-display, "Helvetica Now Display", "Inter", sans-serif)',
+                fontSize: 'clamp(1.2rem, 2vw, 1.45rem)',
+                fontWeight: 600,
+                color: 'var(--color-pure-white, #ffffff)',
+                letterSpacing: '-0.02em',
+                lineHeight: 1.25,
+                margin: 0,
+              }}
+            >
               Transition Trajectory &amp; Study Dashboard
-            </Heading>
+            </h2>
 
-            {/* Origin -> Destination Horizon Pills */}
-            <HStack gap={3} align="center" wrap="wrap" style={{ marginTop: 4 }}>
+            {/* Origin -> Destination Horizon Pills (Single Line Layout) */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                width: '100%',
+                minWidth: 0,
+                marginTop: 4,
+              }}
+            >
+              {/* Current Origin Baseline */}
               <div
                 style={{
-                  padding: '8px 16px',
-                  borderRadius: 8,
+                  flex: 1,
+                  minWidth: 0,
+                  padding: '8px 12px',
+                  borderRadius: 10,
                   background: 'var(--color-void-black, #0f101a)',
                   border: '1px solid var(--color-gunmetal, #1f2433)',
+                  boxSizing: 'border-box',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                  <Text
-                    type="supporting"
-                    color="secondary"
-                    style={{ fontSize: '0.7rem', textTransform: 'uppercase' }}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 6,
+                    marginBottom: 2,
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: '0.64rem',
+                      fontWeight: 600,
+                      color: 'var(--color-muted-steel, #646e87)',
+                      letterSpacing: '0.06em',
+                      textTransform: 'uppercase',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
                   >
                     Current Origin Baseline
-                  </Text>
-                  <Link href="/onboarding" style={{ textDecoration: 'none' }}>
+                  </span>
+                  <Link href="/onboarding" prefetch={false} style={{ textDecoration: 'none', flexShrink: 0 }}>
                     <span
                       style={{
-                        fontSize: '0.68rem',
+                        fontSize: '0.66rem',
                         color: 'var(--color-periwinkle-glow, #98a4f7)',
                         display: 'inline-flex',
                         alignItems: 'center',
@@ -551,31 +665,50 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
                     </span>
                   </Link>
                 </div>
-                <Text type="body" weight="semibold">
+                <div
+                  style={{
+                    fontSize: '0.86rem',
+                    fontWeight: 600,
+                    color: 'var(--color-pure-white, #ffffff)',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                  title={`${profile.currentRole} (${profile.yearsOfExperience} yrs)`}
+                >
                   {profile.currentRole} ({profile.yearsOfExperience} yrs)
-                </Text>
+                </div>
               </div>
 
-              <span
-                style={{
-                  color: 'var(--color-periwinkle-glow, #98a4f7)',
-                  fontSize: '1.2rem',
-                  fontWeight: 700,
-                }}
-              >
-                ──▶
-              </span>
-
+              {/* Transition Arrow Indicator */}
               <div
                 style={{
-                  padding: '8px 16px',
-                  borderRadius: 8,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                  color: 'var(--color-periwinkle-glow, #98a4f7)',
+                  padding: '0 2px',
+                }}
+                aria-hidden="true"
+              >
+                <ArrowRight size={16} />
+              </div>
+
+              {/* Target Horizon */}
+              <div
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  padding: '8px 12px',
+                  borderRadius: 10,
                   background: hasSelectedPath
-                    ? 'rgba(91, 99, 211, 0.15)'
-                    : 'rgba(255, 255, 255, 0.04)',
+                    ? 'rgba(91, 99, 211, 0.12)'
+                    : 'rgba(255, 255, 255, 0.03)',
                   border: hasSelectedPath
-                    ? '1px solid rgba(91, 99, 211, 0.35)'
+                    ? '1px solid rgba(152, 164, 247, 0.35)'
                     : '1px dashed var(--color-gunmetal, #1f2433)',
+                  boxSizing: 'border-box',
                 }}
               >
                 <div
@@ -583,19 +716,26 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    gap: 8,
+                    gap: 6,
+                    marginBottom: 2,
                   }}
                 >
-                  <Text
-                    type="supporting"
+                  <span
                     style={{
-                      fontSize: '0.7rem',
-                      color: hasSelectedPath ? 'var(--color-frost, #c9d3ee)' : 'var(--color-muted-steel, #646e87)',
+                      fontSize: '0.64rem',
+                      fontWeight: 600,
+                      color: hasSelectedPath
+                        ? 'var(--color-periwinkle-glow, #98a4f7)'
+                        : 'var(--color-muted-steel, #646e87)',
+                      letterSpacing: '0.06em',
                       textTransform: 'uppercase',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
                     }}
                   >
                     Target Horizon{roadmaps.length > 1 ? ` (${roadmaps.length} Active)` : ''}
-                  </Text>
+                  </span>
 
                   {roadmaps.length > 1 && (
                     <select
@@ -603,13 +743,15 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
                       onChange={(e) => void handleSelectDashboardRoadmap(e.target.value)}
                       aria-label="Select active roadmap"
                       style={{
-                        background: 'rgba(21, 22, 33, 0.9)',
+                        background: 'rgba(21, 22, 33, 0.95)',
                         border: '1px solid rgba(152, 164, 247, 0.3)',
                         color: '#98a4f7',
-                        fontSize: '0.68rem',
+                        fontSize: '0.66rem',
                         borderRadius: 4,
                         padding: '1px 4px',
                         cursor: 'pointer',
+                        flexShrink: 0,
+                        maxWidth: 110,
                       }}
                     >
                       {roadmaps.map((r) => (
@@ -621,18 +763,24 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
                   )}
                 </div>
 
-                <Text
-                  type="body"
-                  weight="semibold"
+                <div
                   style={{
-                    color: hasSelectedPath ? 'var(--color-pure-white, #ffffff)' : 'var(--color-frost, #c9d3ee)',
+                    fontSize: '0.86rem',
+                    fontWeight: 600,
+                    color: hasSelectedPath
+                      ? 'var(--color-pure-white, #ffffff)'
+                      : 'var(--color-frost, #c9d3ee)',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
                   }}
+                  title={hasSelectedPath ? targetRole : 'No Path Selected Yet (Pick in Explore Paths)'}
                 >
                   {hasSelectedPath ? targetRole : 'No Path Selected Yet (Pick in Explore Paths)'}
-                </Text>
+                </div>
               </div>
-            </HStack>
-          </VStack>
+            </div>
+          </div>
 
           {/* Graphical Radial Progress Arc Gauge */}
           <div
@@ -720,7 +868,7 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
               )}
             </VStack>
           </div>
-        </HStack>
+        </div>
       </Card>
 
       {/* SECTION: Tailored Career Trajectory Suggestions */}
@@ -744,7 +892,7 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
                   Tailored Career Suggestions
                 </Heading>
               </div>
-              <Link href="/dashboard/explore" style={{ textDecoration: 'none' }}>
+              <Link href="/explore" prefetch={false} style={{ textDecoration: 'none' }}>
                 <span style={{ fontSize: '0.8rem', color: '#98a4f7', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                   <span>View Full Constellation</span>
                   <Compass size={14} />
@@ -831,7 +979,7 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
                       <span style={{ fontSize: '0.75rem', color: '#646e87' }}>
                         ⏱ ~{path.timelineMonths || 4} months
                       </span>
-                      <Link href={`/dashboard/track?roadmapId=${encodeURIComponent(path.id)}`} style={{ textDecoration: 'none' }}>
+                      <Link href={`/track?roadmapId=${encodeURIComponent(path.id)}`} prefetch={false} style={{ textDecoration: 'none' }}>
                         <button
                           type="button"
                           style={{
@@ -859,14 +1007,7 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
 
       {/* MINIMAL DETAILS STATE: When user hasn't selected a path yet */}
       {!hasSelectedPath ? (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1.4fr 1fr',
-            gap: 20,
-            width: '100%',
-          }}
-        >
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-5 w-full">
           {/* Primary Action Hero Callout: Choose Your Target Career Path */}
           <div
             style={{
@@ -913,7 +1054,7 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
             </VStack>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <Link href="/dashboard/explore" style={{ textDecoration: 'none' }}>
+              <Link href="/explore" prefetch={false} style={{ textDecoration: 'none' }}>
                 <button
                   type="button"
                   style={{
@@ -983,6 +1124,8 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
               background: 'var(--color-carbon-surface, #151621)',
               border: '1px solid var(--color-gunmetal, #1f2433)',
               padding: '22px 24px',
+              contentVisibility: 'auto',
+              containIntrinsicSize: '240px',
             }}
           >
             <VStack gap={3}>
@@ -1040,7 +1183,6 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
                           background: getCellColor(day.level),
                           border: day.level === 0 ? '1px solid #1f2433' : '1px solid transparent',
                           cursor: 'pointer',
-                          transition: 'transform 0.15s ease',
                         }}
                       />
                     ))}
@@ -1078,6 +1220,8 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
               background: 'var(--color-carbon-surface, #151621)',
               border: '1px solid var(--color-gunmetal, #1f2433)',
               padding: '20px 24px',
+              contentVisibility: 'auto',
+              containIntrinsicSize: '160px',
             }}
           >
             <VStack gap={3}>
@@ -1103,6 +1247,8 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
             </VStack>
           </Card>
         </VStack>
+      )}
+        </>
       )}
     </InternalPageLayout>
   );

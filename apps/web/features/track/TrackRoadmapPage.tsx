@@ -26,6 +26,8 @@ import {
 } from 'lucide-react';
 
 import { InternalPageLayout } from '@/features/navigation/InternalPageLayout';
+import { readClientCache, writeClientCache } from '@/lib/client-cache';
+import { TrackRoadmapSkeleton } from './TrackRoadmapSkeleton';
 
 export interface DailyTask {
   id: string;
@@ -70,13 +72,28 @@ interface ApiMilestone {
   dailyTasks?: DailyTask[];
 }
 
+interface CachedTrackPayload {
+  roadmaps: ActiveRoadmapSummary[];
+  activeRoadmapId: string | null;
+  targetRole: string;
+  milestones: TrackMilestone[];
+}
+
 export function TrackRoadmapPage() {
   const searchParams = useSearchParams();
   const paramRoadmapId = searchParams?.get('roadmapId') || null;
+  const initialCacheKey = `track:${paramRoadmapId || 'default'}`;
+  const initialCached = readClientCache<CachedTrackPayload>(initialCacheKey);
 
-  const [activeRoadmapId, setActiveRoadmapId] = useState<string | null>(paramRoadmapId);
-  const [roadmaps, setRoadmaps] = useState<ActiveRoadmapSummary[]>([]);
-  const [targetRole, setTargetRole] = useState<string>('');
+  const [activeRoadmapId, setActiveRoadmapId] = useState<string | null>(
+    () => initialCached?.activeRoadmapId ?? paramRoadmapId,
+  );
+  const [roadmaps, setRoadmaps] = useState<ActiveRoadmapSummary[]>(
+    () => initialCached?.roadmaps ?? [],
+  );
+  const [targetRole, setTargetRole] = useState<string>(
+    () => initialCached?.targetRole ?? '',
+  );
   const currentRole = useSyncExternalStore(
     (onStoreChange) => {
       window.addEventListener('storage', onStoreChange);
@@ -98,11 +115,18 @@ export function TrackRoadmapPage() {
     },
     () => 'Software Engineer',
   );
-  const [milestones, setMilestones] = useState<TrackMilestone[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [milestones, setMilestones] = useState<TrackMilestone[]>(
+    () => initialCached?.milestones ?? [],
+  );
+  const [loading, setLoading] = useState<boolean>(() => !initialCached);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | 'active' | 'completed'>('all');
-  const [expandedMilestones, setExpandedMilestones] = useState<Record<string, boolean>>({});
+  const [expandedMilestones, setExpandedMilestones] = useState<Record<string, boolean>>(() => {
+    if (!initialCached?.milestones?.length) return {};
+    const firstActive = initialCached.milestones.find((m) => !m.completed);
+    const target = firstActive || initialCached.milestones[0];
+    return target ? { [target.id]: true } : {};
+  });
   const [syncTrigger, setSyncTrigger] = useState<number>(0);
 
   useEffect(() => {
@@ -126,8 +150,14 @@ export function TrackRoadmapPage() {
 
         const data = await res.json();
         if (data) {
+          const nextRoadmaps: ActiveRoadmapSummary[] = Array.isArray(data.roadmaps)
+            ? data.roadmaps
+            : [];
+          const nextActiveId: string | null = data.id || activeRoadmapId || null;
+          const nextTargetRole: string = data.targetRole || '';
+
           if (Array.isArray(data.roadmaps)) {
-            setRoadmaps(data.roadmaps);
+            setRoadmaps(nextRoadmaps);
           }
           if (data.id) {
             setActiveRoadmapId(data.id);
@@ -149,15 +179,29 @@ export function TrackRoadmapPage() {
 
             setMilestones(mapped);
 
-            // Default expand first active milestone or first milestone
-            const initialExpanded: Record<string, boolean> = {};
-            const firstActive = mapped.find((m) => !m.completed);
-            if (firstActive) {
-              initialExpanded[firstActive.id] = true;
-            } else if (mapped.length > 0) {
-              initialExpanded[mapped[0].id] = true;
+            // Preserve user's expanded state if already populated from cache
+            setExpandedMilestones((prev) => {
+              if (Object.keys(prev).length > 0) return prev;
+              const initialExpanded: Record<string, boolean> = {};
+              const firstActive = mapped.find((m) => !m.completed);
+              if (firstActive) {
+                initialExpanded[firstActive.id] = true;
+              } else if (mapped.length > 0) {
+                initialExpanded[mapped[0].id] = true;
+              }
+              return initialExpanded;
+            });
+
+            const payload: CachedTrackPayload = {
+              roadmaps: nextRoadmaps,
+              activeRoadmapId: nextActiveId,
+              targetRole: nextTargetRole,
+              milestones: mapped,
+            };
+            writeClientCache(`track:${nextActiveId || 'default'}`, payload);
+            if (!activeRoadmapId) {
+              writeClientCache('track:default', payload);
             }
-            setExpandedMilestones(initialExpanded);
           } else {
             setMilestones([]);
           }
@@ -177,16 +221,36 @@ export function TrackRoadmapPage() {
     void loadTrackData();
   }, [activeRoadmapId, syncTrigger]);
 
+  // Keep session cache synchronized after task/milestone completion toggles
+  useEffect(() => {
+    if (!loading && !fetchError && milestones.length > 0) {
+      writeClientCache<CachedTrackPayload>(`track:${activeRoadmapId || 'default'}`, {
+        roadmaps,
+        activeRoadmapId,
+        targetRole,
+        milestones,
+      });
+    }
+  }, [loading, fetchError, roadmaps, activeRoadmapId, targetRole, milestones]);
+
   const handleSwitchRoadmap = (newRoadmapId: string) => {
     if (newRoadmapId === activeRoadmapId) return;
-    setLoading(true);
+    const cachedTarget = readClientCache<CachedTrackPayload>(`track:${newRoadmapId}`);
+    if (cachedTarget) {
+      setRoadmaps(cachedTarget.roadmaps);
+      setTargetRole(cachedTarget.targetRole);
+      setMilestones(cachedTarget.milestones);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setFetchError(null);
     setActiveRoadmapId(newRoadmapId);
     if (typeof window !== 'undefined') {
       window.history.pushState(
         null,
         '',
-        `/dashboard/track?roadmapId=${encodeURIComponent(newRoadmapId)}`,
+        `/track?roadmapId=${encodeURIComponent(newRoadmapId)}`,
       );
     }
   };
@@ -352,6 +416,9 @@ export function TrackRoadmapPage() {
       }.`}
       current="track"
     >
+      {/* LOADING SKELETON STATE */}
+      {loading && !fetchError && <TrackRoadmapSkeleton />}
+
       {/* ERROR STATE: Transparent error card with real message (NO fallback!) */}
       {fetchError && !loading && (
         <Card
@@ -465,7 +532,7 @@ export function TrackRoadmapPage() {
                 and lock in your target destination.
               </Text>
             </VStack>
-            <Link href="/dashboard/explore" style={{ textDecoration: 'none' }}>
+            <Link href="/explore" style={{ textDecoration: 'none' }}>
               <button
                 type="button"
                 id="explore-paths-cta"
@@ -503,7 +570,7 @@ export function TrackRoadmapPage() {
               background: 'var(--color-carbon-surface, #151621)',
               border: '1px solid var(--color-gunmetal, #1f2433)',
               borderRadius: 16,
-              padding: '24px 28px',
+              padding: 'clamp(14px, 3vw, 28px)',
               boxShadow:
                 'var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)',
               display: 'flex',
@@ -514,24 +581,10 @@ export function TrackRoadmapPage() {
             {/* MULTI-ROADMAP SWITCHER BAR */}
             {roadmaps.length > 0 && (
               <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: 12,
-                  paddingBottom: 16,
-                  borderBottom: '1px solid var(--color-gunmetal, #1f2433)',
-                }}
+                className="flex flex-col gap-2.5 pb-4 border-b border-[#1f2433] w-full min-w-0"
               >
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    flexWrap: 'wrap',
-                  }}
-                >
+                {/* Active Roadmaps Title at Top */}
+                <div className="flex items-center justify-between gap-2">
                   <span
                     style={{
                       fontSize: '0.72rem',
@@ -539,11 +592,23 @@ export function TrackRoadmapPage() {
                       color: 'var(--color-muted-steel, #646e87)',
                       letterSpacing: '0.06em',
                       textTransform: 'uppercase',
+                      whiteSpace: 'nowrap',
                     }}
                   >
                     Active Roadmaps ({roadmaps.length}):
                   </span>
+                </div>
 
+                {/* Tabs Underneath: Scrollable Single Line on Mobile, Wrapping on Desktop */}
+                <div
+                  className="flex items-center gap-2 w-full min-w-0 flex-nowrap overflow-x-auto sm:flex-wrap [&::-webkit-scrollbar]:hidden"
+                  style={{
+                    WebkitOverflowScrolling: 'touch',
+                    scrollbarWidth: 'none',
+                    msOverflowStyle: 'none',
+                    paddingBottom: 2,
+                  }}
+                >
                   {roadmaps.map((rm) => {
                     const isCurrent =
                       rm.id === activeRoadmapId ||
@@ -576,6 +641,8 @@ export function TrackRoadmapPage() {
                           fontWeight: isCurrent ? 600 : 500,
                           cursor: 'pointer',
                           transition: 'all 0.18s ease',
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0,
                         }}
                       >
                         <span
@@ -606,28 +673,6 @@ export function TrackRoadmapPage() {
                     );
                   })}
                 </div>
-
-                <Link href="/dashboard/explore" style={{ textDecoration: 'none' }}>
-                  <button
-                    type="button"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      padding: '6px 14px',
-                      borderRadius: 9999,
-                      background: 'rgba(91, 99, 211, 0.12)',
-                      border: '1px dashed rgba(152, 164, 247, 0.35)',
-                      color: 'var(--color-periwinkle-glow, #98a4f7)',
-                      fontSize: '0.76rem',
-                      fontWeight: 500,
-                      cursor: 'pointer',
-                      transition: 'all 0.15s ease',
-                    }}
-                  >
-                    <span>+ Explore Arena / Add Path</span>
-                  </button>
-                </Link>
               </div>
             )}
 
@@ -771,7 +816,7 @@ export function TrackRoadmapPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
                 gap: 12,
                 paddingTop: 12,
                 borderTop: '1px solid var(--color-gunmetal, #1f2433)',

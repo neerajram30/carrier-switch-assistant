@@ -330,135 +330,81 @@ export function ExtractedDataReviewStep({
   return (
     <VStack gap={5} width="100%">
       {!hideTopHeader && (
-      /* Report Header & Meta Bar */
+      /* Report Header */
       <div
-        style={{
-          width: "100%",
-          display: "flex",
-          flexDirection: "column",
-          gap: 12,
-          paddingBottom: 12,
-          borderBottom: "1px solid var(--color-gunmetal, #1f2433)",
-        }}
+        className="w-full flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-[#1f2433]"
       >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: 8,
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <VStack gap={1}>
+          <Heading
+            level={1}
+            weight="semibold"
+            style={{ fontSize: "clamp(1.25rem, 3.5vw, 1.65rem)", margin: 0 }}
+          >
+            Review extracted career data
+          </Heading>
+          <Text
+            type="supporting"
+            color="secondary"
+            style={{ fontSize: "0.86rem" }}
+          >
+            Calibrate and refine your technical baseline report below before
+            proceeding to your dashboard.
+          </Text>
+        </VStack>
+
+        <div className="p-2 sm:px-3 sm:py-1.5 rounded-lg bg-[#151621] border border-[#1f2433] flex items-center gap-2 sm:gap-3 text-xs sm:text-sm flex-wrap max-w-full">
+          <div>
+            <span style={{ color: "var(--color-muted-steel, #646e87)" }}>
+              Origin:{" "}
+            </span>
+            <span style={{ fontWeight: 600, color: "#ffffff" }}>
+              {currentRole || "Pending"} ({yearsOfExperience || "0"} yrs)
+            </span>
+          </div>
+          <span style={{ color: "var(--color-muted-steel, #646e87)" }}>
+            |
+          </span>
+          <div>
+            <span style={{ color: "var(--color-muted-steel, #646e87)" }}>
+              Skills:{" "}
+            </span>
             <span
               style={{
-                fontSize: "0.72rem",
                 fontWeight: 600,
                 color: "var(--color-periwinkle-glow, #98a4f7)",
-                background: "rgba(91, 99, 211, 0.15)",
-                border: "1px solid rgba(152, 164, 247, 0.3)",
-                padding: "3px 10px",
-                borderRadius: 9999,
-                letterSpacing: "0.06em",
-                textTransform: "uppercase",
               }}
             >
-              PROFILE AUDIT REPORT // BASELINE CALIBRATION
+              {skills.length} verified
             </span>
-            <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-              <StatusDot variant="success" label="Extracted" />
-              <span style={{ fontSize: "0.75rem", color: "#86EFAC" }}>
-                Analysis Ready
-              </span>
-            </div>
-          </div>
-
-          <span
-            style={{
-              fontSize: "0.75rem",
-              color: "var(--color-muted-steel, #646e87)",
-            }}
-          >
-            Editable Report Mode • Auto-saves to session
-          </span>
-        </div>
-
-        <div
-          style={{
-            display: "flex",
-            alignItems: "baseline",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: 12,
-          }}
-        >
-          <VStack gap={1}>
-            <Heading
-              level={1}
-              weight="semibold"
-              style={{ fontSize: "1.65rem", margin: 0 }}
-            >
-              Review extracted career data
-            </Heading>
-            <Text
-              type="supporting"
-              color="secondary"
-              style={{ fontSize: "0.88rem" }}
-            >
-              Calibrate and refine your technical baseline report below before
-              proceeding to your dashboard.
-            </Text>
-          </VStack>
-
-          <div
-            style={{
-              padding: "6px 14px",
-              borderRadius: 8,
-              background: "var(--color-carbon-surface, #151621)",
-              border: "1px solid var(--color-gunmetal, #1f2433)",
-              display: "flex",
-              alignItems: "center",
-              gap: 12,
-              fontSize: "0.8rem",
-            }}
-          >
-            <div>
-              <span style={{ color: "var(--color-muted-steel, #646e87)" }}>
-                Origin:{" "}
-              </span>
-              <span style={{ fontWeight: 600, color: "#ffffff" }}>
-                {currentRole || "Pending"} ({yearsOfExperience || "0"} yrs)
-              </span>
-            </div>
-            <span style={{ color: "var(--color-muted-steel, #646e87)" }}>
-              |
-            </span>
-            <div>
-              <span style={{ color: "var(--color-muted-steel, #646e87)" }}>
-                Skills:{" "}
-              </span>
-              <span
-                style={{
-                  fontWeight: 600,
-                  color: "var(--color-periwinkle-glow, #98a4f7)",
-                }}
-              >
-                {skills.length} verified
-              </span>
-            </div>
           </div>
         </div>
       </div>
       )}
 
             {hideBottomBar && (
-        <div style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 18px", borderRadius: 12, background: "var(--color-carbon-surface, #151621)", border: "1px solid var(--color-gunmetal, #1f2433)", boxSizing: "border-box" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <span style={{ fontSize: "0.74rem", fontWeight: 600, color: "var(--color-periwinkle-glow, #98a4f7)", background: "rgba(91, 99, 211, 0.15)", border: "1px solid rgba(152, 164, 247, 0.3)", padding: "3px 10px", borderRadius: 9999, letterSpacing: "0.05em", textTransform: "uppercase" }}>PROFILE CALIBRATION</span>
-            <span style={{ fontSize: "0.8rem", color: "#86EFAC" }}>✓ Live Calibration Mode</span>
+        <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-xl bg-[#151621] border border-[#1f2433] box-border">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span
+              style={{
+                fontSize: "0.74rem",
+                fontWeight: 600,
+                color: "var(--color-periwinkle-glow, #98a4f7)",
+                background: "rgba(91, 99, 211, 0.15)",
+                border: "1px solid rgba(152, 164, 247, 0.3)",
+                padding: "3px 10px",
+                borderRadius: 9999,
+                letterSpacing: "0.05em",
+                textTransform: "uppercase",
+                whiteSpace: "nowrap",
+              }}
+            >
+              PROFILE CALIBRATION
+            </span>
+            <span style={{ fontSize: "0.8rem", color: "#86EFAC", whiteSpace: "nowrap" }}>
+              ✓ Live Calibration Mode
+            </span>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div className="flex items-center gap-2.5 flex-wrap w-full sm:w-auto justify-between sm:justify-end">
             {onReuploadResume ? (
               <Button
                 label="Re-upload resume"
@@ -474,10 +420,36 @@ export function ExtractedDataReviewStep({
                 isDisabled={isSaving}
               />
             )}
-            <button type="button" id="proceed-to-dashboard-btn" onClick={() => void handleConfirm()} disabled={isSaving} aria-label="Confirm & Save Profile →" style={{ background: "linear-gradient(353deg, rgb(91, 99, 211) 17.51%, rgb(124, 135, 247) 183.08%)", color: "#ffffff", border: "none", borderRadius: 9999, padding: "9px 24px", fontSize: "0.88rem", fontWeight: 500, cursor: isSaving ? "not-allowed" : "pointer", boxShadow: "var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)", display: "inline-flex", alignItems: "center", gap: 8 }}>
-            <span>{isSaving ? "Saving..." : "Save Profile Changes"}</span>
-            <CheckCircle2 size={15} />
-          </button></div></div>
+            <button
+              type="button"
+              id="proceed-to-dashboard-btn"
+              onClick={() => void handleConfirm()}
+              disabled={isSaving}
+              aria-label="Confirm & Save Profile →"
+              style={{
+                background:
+                  "linear-gradient(353deg, rgb(91, 99, 211) 17.51%, rgb(124, 135, 247) 183.08%)",
+                color: "#ffffff",
+                border: "none",
+                borderRadius: 9999,
+                padding: "8px 20px",
+                fontSize: "0.86rem",
+                fontWeight: 500,
+                cursor: isSaving ? "not-allowed" : "pointer",
+                boxShadow:
+                  "var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
+                whiteSpace: "nowrap",
+              }}
+            >
+              <span>{isSaving ? "Saving..." : "Save Profile Changes"}</span>
+              <CheckCircle2 size={15} />
+            </button>
+          </div>
+        </div>
       )}
       {/* Trajectory Strength Gauge */}
       <TrajectoryStrengthGauge
@@ -592,16 +564,10 @@ export function ExtractedDataReviewStep({
 
       {/* EDITABLE REPORT DOCUMENT CONTAINER */}
       <div
-        style={{
-          width: "100%",
-          display: "grid",
-          gridTemplateColumns: "minmax(340px, 1.25fr) minmax(320px, 1fr)",
-          gap: 20,
-          alignItems: "start",
-        }}
+        className="w-full grid grid-cols-1 xl:grid-cols-12 gap-5 items-start"
       >
         {/* LEFT REPORT COLUMN: Executive Baseline & Skills */}
-        <VStack gap={4} width="100%">
+        <div className="w-full min-w-0 xl:col-span-7 flex flex-col gap-4">
           {/* Section 01: Current Role & Experience */}
           <div
             style={{
@@ -610,7 +576,7 @@ export function ExtractedDataReviewStep({
               boxShadow:
                 "var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)",
               borderRadius: 14,
-              padding: 20,
+              padding: "clamp(14px, 2.5vw, 20px)",
             }}
           >
             <div
@@ -635,13 +601,7 @@ export function ExtractedDataReviewStep({
             </div>
 
             <VStack gap={3}>
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "1.4fr 1fr",
-                  gap: 12,
-                }}
-              >
+              <div className="flex flex-col gap-3.5 w-full">
                 <div>
                   <TextInput
                     label="Current role *"
@@ -709,16 +669,11 @@ export function ExtractedDataReviewStep({
               boxShadow:
                 "var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)",
               borderRadius: 14,
-              padding: 20,
+              padding: "clamp(14px, 2.5vw, 20px)",
             }}
           >
             <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                marginBottom: 12,
-              }}
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 mb-3"
             >
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <Layers
@@ -755,6 +710,9 @@ export function ExtractedDataReviewStep({
                   border: "1px solid var(--color-gunmetal, #1f2433)",
                   borderRadius: 10,
                   minHeight: 52,
+                  maxWidth: "100%",
+                  boxSizing: "border-box",
+                  overflow: "hidden",
                 }}
               >
                 {skills.map((skill) => (
@@ -773,8 +731,8 @@ export function ExtractedDataReviewStep({
               </div>
 
               {/* Add a Skill Input */}
-              <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
-                <div style={{ flex: 1 }}>
+              <div className="flex flex-col sm:flex-row gap-2 sm:items-end w-full">
+                <div className="flex-1 min-w-0">
                   <TextInput
                     label="Add a skill"
                     value={newSkillInput}
@@ -782,13 +740,15 @@ export function ExtractedDataReviewStep({
                     placeholder="e.g. Docker, TypeScript, Go"
                   />
                 </div>
-                <Button
-                  label="Add skill"
-                  variant="secondary"
-                  size="sm"
-                  onClick={handleAddSkill}
-                  isDisabled={!newSkillInput.trim()}
-                />
+                <div className="shrink-0">
+                  <Button
+                    label="Add skill"
+                    variant="secondary"
+                    size="sm"
+                    onClick={handleAddSkill}
+                    isDisabled={!newSkillInput.trim()}
+                  />
+                </div>
               </div>
 
               {/* Suggested Skills to Add */}
@@ -834,10 +794,10 @@ export function ExtractedDataReviewStep({
               )}
             </VStack>
           </div>
-        </VStack>
+        </div>
 
         {/* RIGHT REPORT COLUMN: Experience, Projects & Education */}
-        <VStack gap={4} width="100%">
+        <div className="w-full min-w-0 xl:col-span-5 flex flex-col gap-4">
           {/* Section 03: Work Experience Record */}
           <div
             style={{
@@ -846,16 +806,11 @@ export function ExtractedDataReviewStep({
               boxShadow:
                 "var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)",
               borderRadius: 14,
-              padding: 20,
+              padding: "clamp(14px, 2.5vw, 20px)",
             }}
           >
             <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                marginBottom: 12,
-              }}
+              className="flex items-center justify-between gap-2 flex-wrap mb-3"
             >
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <Briefcase
@@ -886,7 +841,7 @@ export function ExtractedDataReviewStep({
                 }}
               >
                 <Plus size={14} />
-                <span>+ Add experience</span>
+                <span>Add experience</span>
               </button>
             </div>
 
@@ -1038,16 +993,11 @@ export function ExtractedDataReviewStep({
               boxShadow:
                 "var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)",
               borderRadius: 14,
-              padding: 20,
+              padding: "clamp(14px, 2.5vw, 20px)",
             }}
           >
             <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                marginBottom: 12,
-              }}
+              className="flex items-center justify-between gap-2 flex-wrap mb-3"
             >
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <FolderGit2
@@ -1236,16 +1186,11 @@ export function ExtractedDataReviewStep({
               boxShadow:
                 "var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)",
               borderRadius: 14,
-              padding: 20,
+              padding: "clamp(14px, 2.5vw, 20px)",
             }}
           >
             <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                marginBottom: 12,
-              }}
+              className="flex items-center justify-between gap-2 flex-wrap mb-3"
             >
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <Award
@@ -1392,34 +1337,13 @@ export function ExtractedDataReviewStep({
               )}
             </VStack>
           </div>
-        </VStack>
+        </div>
       </div>
 
       {!hideBottomBar && (
       /* Confirmation & Proceed Action Bar - Fixed to bottom of screen on internal & external pages */
       <div
-        style={{
-          position: "fixed",
-          bottom: 0,
-          left: 0,
-          right: 0,
-          width: "100%",
-          zIndex: 40,
-          background: "rgba(15, 16, 26, 0.95)",
-          backdropFilter: "blur(12px)",
-          WebkitBackdropFilter: "blur(12px)",
-          borderTop: "1px solid var(--color-gunmetal, #1f2433)",
-          boxShadow: "0 -8px 24px rgba(0, 0, 0, 0.65)",
-          padding: "16px 24px",
-          boxSizing: "border-box",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          flexWrap: "wrap",
-          gap: 12,
-          marginTop: 24,
-          borderRadius: "12px 12px 0 0",
-        }}
+        className="fixed bottom-0 left-0 right-0 z-40 bg-[#0f101a]/95 backdrop-blur-md border-t border-[#1f2433] shadow-[0_-8px_24px_rgba(0,0,0,0.65)] p-3.5 sm:p-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 box-border rounded-t-xl"
       >
         {onReuploadResume ? (
           <Button
@@ -1437,7 +1361,7 @@ export function ExtractedDataReviewStep({
           />
         )}
 
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
           {/* Primary CTA button matching wireframe & tests */}
           <button
             type="button"
@@ -1445,30 +1369,22 @@ export function ExtractedDataReviewStep({
             onClick={() => void handleConfirm()}
             disabled={isSaving}
             aria-label="Confirm & Save Profile →"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full py-2.5 px-5 sm:px-6 text-xs sm:text-sm font-medium text-white transition-opacity cursor-pointer"
             style={{
               background:
                 "linear-gradient(353deg, rgb(91, 99, 211) 17.51%, rgb(124, 135, 247) 183.08%)",
-              color: "#ffffff",
               border: "none",
-              borderRadius: 9999,
-              padding: "12px 28px",
-              fontSize: "0.96rem",
-              fontWeight: 500,
               cursor: isSaving ? "not-allowed" : "pointer",
               boxShadow:
                 "var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 8,
-              transition: "opacity 0.2s ease",
             }}
           >
-            <span>
+            <span className="whitespace-normal sm:whitespace-nowrap text-center">
               {isSaving
                 ? "Saving profile..."
                 : "Confirm & Proceed to Dashboard →"}
             </span>
-            <CheckCircle2 size={16} />
+            <CheckCircle2 size={16} className="shrink-0" />
           </button>
         </div>
       </div>

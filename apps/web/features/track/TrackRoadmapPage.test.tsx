@@ -8,7 +8,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({
     push: mockPush,
   }),
-  usePathname: () => '/dashboard/track',
+  usePathname: () => '/track',
   useSearchParams: () => ({
     get: (key: string) => (key === 'roadmapId' ? 'rm-1' : null),
   }),
@@ -286,7 +286,6 @@ describe('TrackRoadmapPage', () => {
       expect(screen.getByText('Active Roadmaps (2):')).toBeInTheDocument();
       expect(screen.getAllByText('Cloud Solutions Architect').length).toBeGreaterThan(0);
       expect(screen.getByText('AI / ML Platform Engineer')).toBeInTheDocument();
-      expect(screen.getByText('+ Explore Arena / Add Path')).toBeInTheDocument();
     });
 
     vi.mocked(global.fetch).mockResolvedValueOnce({

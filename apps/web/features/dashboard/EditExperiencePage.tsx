@@ -33,6 +33,12 @@ import type {
 } from '@/features/onboarding/types';
 
 import { InternalPageLayout } from '@/features/navigation/InternalPageLayout';
+import { ReviewPageSkeleton } from '@/features/onboarding/components/ReviewPageSkeleton';
+import {
+  invalidateClientCache,
+  readClientCache,
+  writeClientCache,
+} from '@/lib/client-cache';
 
 interface EditExperiencePageProps {
   initialData?: ExtractedCareerData;
@@ -65,9 +71,14 @@ export function EditExperiencePage({
     router = null;
   }
 
+  const cachedExperience = initialData
+    ? null
+    : readClientCache<ExtractedCareerData>('experience:profile');
+
   const [extractedData, setExtractedData] = useState<ExtractedCareerData>(
-    () => initialData || { ...DEFAULT_SAMPLE },
+    () => initialData || cachedExperience || { ...DEFAULT_SAMPLE },
   );
+  const [isLoadingProfile, setIsLoadingProfile] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState<boolean>(false);
@@ -93,14 +104,18 @@ export function EditExperiencePage({
       await new Promise((resolve) => setTimeout(resolve, 0));
       if (!isMounted) return;
 
+      let hasLocalData = Boolean(cachedExperience);
+
       const fromStorage = getExtractedDataFromStorage();
       if (fromStorage) {
+        hasLocalData = true;
         setExtractedData((prev) => ({ ...prev, ...fromStorage }));
       }
 
       try {
         const storedProfile = sessionStorage.getItem('csa_career_profile');
         if (storedProfile) {
+          hasLocalData = true;
           const parsed = JSON.parse(storedProfile);
           setExtractedData((prev) => ({
             ...prev,
@@ -127,6 +142,10 @@ export function EditExperiencePage({
         // Fallback silently
       }
 
+      if (!hasLocalData && isMounted) {
+        setIsLoadingProfile(true);
+      }
+
       // Fetch canonical career profile directly from PostgreSQL database if available
       try {
         const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
@@ -136,30 +155,38 @@ export function EditExperiencePage({
         if (res.ok && isMounted) {
           const profile = await res.json();
           if (profile) {
-            setExtractedData((prev) => ({
-              ...prev,
-              currentRole: profile.currentRole || prev.currentRole,
-              yearsOfExperience: Number(profile.yearsOfExperience) || prev.yearsOfExperience,
-              skills: profile.skills && profile.skills.length > 0 ? profile.skills : prev.skills,
-              targetRole: profile.targetRole || prev.targetRole,
-              summary: profile.summary || prev.summary,
-              workExperience:
-                Array.isArray(profile.workExperience) && profile.workExperience.length > 0
-                  ? profile.workExperience
-                  : prev.workExperience,
-              education:
-                Array.isArray(profile.education) && profile.education.length > 0
-                  ? profile.education
-                  : prev.education,
-              projects:
-                Array.isArray(profile.projects) && profile.projects.length > 0
-                  ? profile.projects
-                  : prev.projects,
-            }));
+            setExtractedData((prev) => {
+              const next: ExtractedCareerData = {
+                ...prev,
+                currentRole: profile.currentRole || prev.currentRole,
+                yearsOfExperience: Number(profile.yearsOfExperience) || prev.yearsOfExperience,
+                skills: profile.skills && profile.skills.length > 0 ? profile.skills : prev.skills,
+                targetRole: profile.targetRole || prev.targetRole,
+                summary: profile.summary || prev.summary,
+                workExperience:
+                  Array.isArray(profile.workExperience) && profile.workExperience.length > 0
+                    ? profile.workExperience
+                    : prev.workExperience,
+                education:
+                  Array.isArray(profile.education) && profile.education.length > 0
+                    ? profile.education
+                    : prev.education,
+                projects:
+                  Array.isArray(profile.projects) && profile.projects.length > 0
+                    ? profile.projects
+                    : prev.projects,
+              };
+              writeClientCache('experience:profile', next);
+              return next;
+            });
           }
         }
       } catch {
         // Keep fallback data
+      } finally {
+        if (isMounted) {
+          setIsLoadingProfile(false);
+        }
       }
     }
 
@@ -168,7 +195,7 @@ export function EditExperiencePage({
     return () => {
       isMounted = false;
     };
-  }, [initialData]);
+  }, [initialData, cachedExperience]);
 
   const handleConfirm = async (
     profile: CareerProfileData,
@@ -199,6 +226,10 @@ export function EditExperiencePage({
 
     try {
       await saveProfileFn(fullProfileToSave, true);
+      writeClientCache('experience:profile', fullData);
+      invalidateClientCache('dashboard');
+      invalidateClientCache('explore:paths');
+      invalidateClientCache('track:');
       setSaveSuccess(true);
       setTimeout(() => {
         router?.push('/');
@@ -322,6 +353,10 @@ export function EditExperiencePage({
     } finally {
       // Recreate experience section with new resume data
       setExtractedData(processedData);
+      writeClientCache('experience:profile', processedData);
+      invalidateClientCache('dashboard');
+      invalidateClientCache('explore:paths');
+      invalidateClientCache('track:');
       setReuploadCount((prev) => prev + 1);
       setIsSaving(false);
       setIsReuploadDialogOpen(false);
@@ -339,24 +374,19 @@ export function EditExperiencePage({
       title="Profile & Experience Calibration"
       current="experience"
       maxWidth="100%"
-      contentStyle={{ padding: '16px 20px 48px 20px' }}
+      contentStyle={{
+        padding: '16px clamp(12px, 2.5vw, 20px) 48px clamp(12px, 2.5vw, 20px)',
+        width: '100%',
+        maxWidth: '100%',
+        boxSizing: 'border-box',
+      }}
     >
       {/* Re-upload Success Notification */}
       {reuploadBannerMessage && (
         <div
-          style={{
-            marginBottom: 16,
-            padding: '12px 18px',
-            borderRadius: 12,
-            background: 'rgba(16, 185, 129, 0.1)',
-            border: '1px solid rgba(16, 185, 129, 0.3)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-          }}
+          className="flex items-center justify-between gap-3 p-3 sm:p-4 rounded-xl mb-4 bg-emerald-500/10 border border-emerald-500/30"
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="flex items-center gap-2.5 min-w-0">
             <StatusDot variant="success" label="Recreated" />
             <span style={{ fontSize: '0.84rem', color: '#86EFAC', fontWeight: 500 }}>
               {reuploadBannerMessage}
@@ -365,13 +395,7 @@ export function EditExperiencePage({
           <button
             type="button"
             onClick={() => setReuploadBannerMessage(null)}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: '#86EFAC',
-              cursor: 'pointer',
-              fontSize: '0.8rem',
-            }}
+            className="text-emerald-400 p-1 shrink-0 cursor-pointer bg-transparent border-0"
           >
             ✕
           </button>
@@ -423,18 +447,22 @@ export function EditExperiencePage({
       )}
 
       {/* Editable Experience & Profile Review Component */}
-      <ExtractedDataReviewStep
-        key={reuploadCount}
-        initialData={extractedData}
-        onConfirm={handleConfirm}
-        onBack={() => router?.push('/')}
-        onReuploadResume={() => setIsReuploadDialogOpen(true)}
-        isSaving={isSaving}
-        saveError={saveError}
-        onClearError={() => setSaveError(null)}
-        hideBottomBar={true}
-        hideTopHeader={true}
-      />
+      {isLoadingProfile ? (
+        <ReviewPageSkeleton hideTopHeader />
+      ) : (
+        <ExtractedDataReviewStep
+          key={reuploadCount}
+          initialData={extractedData}
+          onConfirm={handleConfirm}
+          onBack={() => router?.push('/')}
+          onReuploadResume={() => setIsReuploadDialogOpen(true)}
+          isSaving={isSaving}
+          saveError={saveError}
+          onClearError={() => setSaveError(null)}
+          hideBottomBar={true}
+          hideTopHeader={true}
+        />
+      )}
 
       {/* Re-upload Resume Dialog Modal */}
       {isReuploadDialogOpen && (
@@ -468,7 +496,7 @@ export function EditExperiencePage({
               borderRadius: 16,
               maxWidth: 540,
               width: '100%',
-              padding: '24px',
+              padding: 'clamp(16px, 4vw, 24px)',
               boxShadow:
                 '0 25px 50px -12px rgba(0, 0, 0, 0.9), 0 1px 1px 0 rgba(255, 255, 255, 0.05) inset',
               boxSizing: 'border-box',
@@ -634,23 +662,35 @@ export function EditExperiencePage({
               </div>
             </div>
 
-            {/* Extraction Telemetry Status */}
+            {/* Extraction Telemetry Status & Skeleton Loading */}
             {isProcessingResume && (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  padding: '10px 14px',
-                  borderRadius: 8,
-                  background: 'rgba(91, 99, 211, 0.1)',
-                  border: '1px solid rgba(152, 164, 247, 0.25)',
-                  fontSize: '0.82rem',
-                  color: 'var(--color-periwinkle-glow, #98a4f7)',
-                }}
-              >
-                <Loader2 size={16} className="animate-spin" />
-                <span>Extracting work history, competencies, and role data...</span>
+              <div className="flex flex-col gap-3">
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: '10px 14px',
+                    borderRadius: 8,
+                    background: 'rgba(91, 99, 211, 0.1)',
+                    border: '1px solid rgba(152, 164, 247, 0.25)',
+                    fontSize: '0.82rem',
+                    color: 'var(--color-periwinkle-glow, #98a4f7)',
+                  }}
+                >
+                  <Loader2 size={16} className="animate-spin" />
+                  <span>Extracting work history, competencies, and role data...</span>
+                </div>
+
+                <div className="p-3.5 rounded-lg bg-[#0f101a] border border-[#1f2433] flex flex-col gap-2.5 animate-pulse">
+                  <div className="h-4 w-48 rounded bg-[#1f2433]" />
+                  <div className="flex gap-2">
+                    <div className="h-5 w-16 rounded-full bg-[#1f2433]" />
+                    <div className="h-5 w-20 rounded-full bg-[#1f2433]" />
+                    <div className="h-5 w-14 rounded-full bg-[#1f2433]" />
+                  </div>
+                  <div className="h-3 w-3/4 rounded bg-[#1f2433]" />
+                </div>
               </div>
             )}
 
@@ -688,13 +728,7 @@ export function EditExperiencePage({
 
             {/* Footer Actions */}
             <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'flex-end',
-                gap: 10,
-                marginTop: 8,
-              }}
+              className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 w-full mt-2"
             >
               <Button
                 label="Cancel"
@@ -730,8 +764,10 @@ export function EditExperiencePage({
                     !processedData || isProcessingResume || isSaving ? 'not-allowed' : 'pointer',
                   display: 'inline-flex',
                   alignItems: 'center',
+                  justifyContent: 'center',
                   gap: 6,
                   transition: 'all 0.15s ease',
+                  whiteSpace: 'nowrap',
                 }}
               >
                 <span>{isSaving ? 'Recreating...' : 'Confirm & Recreate Profile'}</span>

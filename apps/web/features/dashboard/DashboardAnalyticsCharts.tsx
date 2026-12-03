@@ -23,37 +23,7 @@ export interface DashboardAnalyticsChartsProps {
   targetRole?: string | null;
 }
 
-export function DashboardAnalyticsChartsSkeleton() {
-  return (
-    <div
-      style={{
-        display: 'grid',
-        gridTemplateColumns: 'minmax(380px, 1.2fr) minmax(340px, 1fr)',
-        gap: 20,
-        width: '100%',
-      }}
-    >
-      <div
-        className="animate-pulse"
-        style={{
-          height: 310,
-          background: 'var(--color-carbon-surface, #151621)',
-          border: '1px solid var(--color-gunmetal, #1f2433)',
-          borderRadius: 8,
-        }}
-      />
-      <div
-        className="animate-pulse"
-        style={{
-          height: 310,
-          background: 'var(--color-carbon-surface, #151621)',
-          border: '1px solid var(--color-gunmetal, #1f2433)',
-          borderRadius: 8,
-        }}
-      />
-    </div>
-  );
-}
+export { DashboardAnalyticsChartsSkeleton } from './DashboardAnalyticsChartsSkeleton';
 
 export default function DashboardAnalyticsCharts({
   weeklyVelocityData,
@@ -61,14 +31,7 @@ export default function DashboardAnalyticsCharts({
   targetRole,
 }: DashboardAnalyticsChartsProps) {
   return (
-    <div
-      style={{
-        display: 'grid',
-        gridTemplateColumns: 'minmax(380px, 1.2fr) minmax(340px, 1fr)',
-        gap: 20,
-        width: '100%',
-      }}
-    >
+    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-5 w-full">
       {/* Chart A: Weekly Completion Velocity Bar Chart */}
       <Card
         variant="default"

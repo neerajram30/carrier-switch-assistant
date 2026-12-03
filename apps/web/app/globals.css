@@ -9,17 +9,19 @@
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 5rem;
+  overflow-x: hidden;
 }
 
 html,
 body {
-  height: 100%;
+  min-height: 100%;
   background-color: var(--color-void-black, #0f101a);
   color: var(--color-pure-white, #ffffff);
   font-family: var(--font-helvetica-now-text, "Helvetica Now Text", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
   letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
 }
 
 :root {
@@ -165,29 +167,94 @@ div[class*="Card"],
 }
 
 /* Better Stack Input Wells (Level 0 Well: #0f101a recessed) */
-input,
-textarea,
-select,
-div[class*="TextInput"] input,
-div[class*="TextArea"] textarea {
+/* Astryx TextInput & TextArea outer wrapper well */
+.astryx-text-input,
+.astryx-text-area,
+.astryx-textarea {
   border-radius: 10px !important;
   background: #0f101a !important;
   border: 1px solid #1f2433 !important;
-  color: #ffffff !important;
+  box-shadow: none !important;
+  transition: border-color 0.15s ease, background-color 0.15s ease !important;
 }
 
-input:focus,
-textarea:focus,
-select:focus,
-div[class*="TextInput"] input:focus,
-div[class*="TextArea"] textarea:focus {
+.astryx-text-input {
+  padding-inline: 12px !important;
+}
+
+.astryx-text-input:focus-within,
+.astryx-text-area:focus-within,
+.astryx-textarea:focus-within {
   border-color: #98a4f7 !important;
+  background: #11121d !important;
+  box-shadow: none !important;
   outline: none !important;
+}
+
+.astryx-text-input[data-status="error"],
+.astryx-text-area[data-status="error"],
+.astryx-textarea[data-status="error"],
+.astryx-text-input[data-status="error"]:focus-within,
+.astryx-text-area[data-status="error"]:focus-within,
+.astryx-textarea[data-status="error"]:focus-within {
+  border-color: #ef4444 !important;
+  box-shadow: none !important;
+}
+
+/* Astryx inner controls: completely borderless with zero inner focus or active ring */
+.astryx-text-input input,
+.astryx-text-input input:hover,
+.astryx-text-input input:focus,
+.astryx-text-input input:focus-visible,
+.astryx-text-input input:active,
+.astryx-text-area textarea,
+.astryx-text-area textarea:hover,
+.astryx-text-area textarea:focus,
+.astryx-text-area textarea:focus-visible,
+.astryx-text-area textarea:active,
+.astryx-textarea textarea,
+.astryx-textarea textarea:hover,
+.astryx-textarea textarea:focus,
+.astryx-textarea textarea:focus-visible,
+.astryx-textarea textarea:active,
+.astryx-text-area-control,
+.astryx-text-area-control:hover,
+.astryx-text-area-control:focus,
+.astryx-text-area-control:focus-visible,
+.astryx-text-area-control:active {
+  border: 0 !important;
+  border-width: 0 !important;
+  border-style: none !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  border-radius: 0 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  font-size: 0.88rem !important;
+  font-weight: 500 !important;
+  caret-color: #98a4f7 !important;
+  opacity: 1 !important;
+}
+
+.astryx-text-input input,
+.astryx-text-input input:focus,
+.astryx-text-input input:active {
+  padding: 0 !important;
+  width: 100% !important;
+}
+
+.astryx-text-area-control,
+.astryx-text-area-control:focus,
+.astryx-text-area-control:active {
+  padding: 10px 12px !important;
 }
 
 input::placeholder,
 textarea::placeholder {
   color: #646e87 !important;
+  opacity: 1 !important;
 }
 
 @keyframes fadeInSlideUp {

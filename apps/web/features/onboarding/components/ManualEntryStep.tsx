@@ -235,24 +235,28 @@ export function ManualEntryStep({
             ))}
           </HStack>
 
-          <HStack gap={2} align="center">
-            <TextInput
-              label="Add a technical skill"
-              isLabelHidden
-              placeholder="e.g. Node.js, Python"
-              value={newSkill}
-              onChange={setNewSkill}
-              onEnter={handleAddSkill}
-              isDisabled={isFormDisabled}
-            />
-            <Button
-              label="+ Add"
-              variant="secondary"
-              size="md"
-              onClick={handleAddSkill}
-              isDisabled={isFormDisabled || !newSkill.trim()}
-            />
-          </HStack>
+          <div className="flex items-center gap-2 w-full">
+            <div className="flex-1 min-w-0">
+              <TextInput
+                label="Add a technical skill"
+                isLabelHidden
+                placeholder="e.g. Node.js, Python"
+                value={newSkill}
+                onChange={setNewSkill}
+                onEnter={handleAddSkill}
+                isDisabled={isFormDisabled}
+              />
+            </div>
+            <div className="shrink-0">
+              <Button
+                label="+ Add"
+                variant="secondary"
+                size="md"
+                onClick={handleAddSkill}
+                isDisabled={isFormDisabled || !newSkill.trim()}
+              />
+            </div>
+          </div>
         </VStack>
       </VStack>
 

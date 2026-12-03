@@ -139,11 +139,11 @@ export function InternalPageLayout({
 
       {/* Main Content Area - Full width edge-to-edge */}
       <main
+        className="p-3 sm:p-5 md:p-6"
         style={{
           width: '100%',
           maxWidth: typeof maxWidth === 'number' ? `${maxWidth}px` : maxWidth,
           margin: 0,
-          padding: '16px 20px 48px 20px',
           boxSizing: 'border-box',
           display: 'flex',
           flexDirection: 'column',
