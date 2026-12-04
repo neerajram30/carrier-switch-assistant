@@ -8,6 +8,11 @@ export const DEV_USER = {
   name: 'Development User',
 };
 
+export const ADMIN_USER = {
+  email: 'neerajramachandran30@gmail.com',
+  name: 'Neeraj Ramachandran',
+};
+
 async function main() {
   console.log('🌱 Seeding database...');
 
@@ -21,10 +26,26 @@ async function main() {
       id: DEV_USER.id,
       email: DEV_USER.email,
       name: DEV_USER.name,
+      role: 'USER',
+      tier: 'FREE',
+    },
+  });
+
+  const admin = await prisma.user.upsert({
+    where: { email: ADMIN_USER.email },
+    update: {
+      role: 'ADMIN',
+    },
+    create: {
+      email: ADMIN_USER.email,
+      name: ADMIN_USER.name,
+      role: 'ADMIN',
+      tier: 'FREE',
     },
   });
 
   console.log(`✅ Seeded valid user: ${user.name} (${user.id})`);
+  console.log(`✅ Seeded admin user: ${admin.email} (${admin.role})`);
 }
 
 main()

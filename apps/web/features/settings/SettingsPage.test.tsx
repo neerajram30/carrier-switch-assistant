@@ -6,7 +6,7 @@ import { SETTINGS_STORAGE_KEY } from './types';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
-  usePathname: () => '/dashboard/settings',
+  usePathname: () => '/settings',
 }));
 
 function mockAdminSession() {
@@ -67,6 +67,12 @@ describe('SettingsPage', () => {
     expect(screen.getByText('Premium Users Model')).toBeInTheDocument();
     expect(screen.getAllByText('Google Gemini').length).toBe(2);
     expect(screen.getAllByText('Gemini only').length).toBe(2);
+    expect(screen.queryByText('Admin Console')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Reset Defaults/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Return to Dashboard/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Integrate Google Gemini models with API keys/i),
+    ).not.toBeInTheDocument();
   });
 
   it('validates live model communication on submit for Free and Premium tiers independently', async () => {
@@ -139,6 +145,69 @@ describe('SettingsPage', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText('Gemini rejected the API key or request parameters.'),
+    ).toBeInTheDocument();
+  });
+
+  it('loads and saves tier configs through backend API functions when provided', async () => {
+    mockAdminSession();
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      free: {
+        tier: 'free',
+        provider: 'gemini',
+        modelId: 'gemini-2.5-flash-lite',
+        apiKeyPreview: 'AIza••••1111',
+        isConfigured: true,
+        validatedAt: '2026-12-03T00:00:00.000Z',
+        latencyMs: 110,
+      },
+      premium: {
+        tier: 'premium',
+        provider: 'gemini',
+        modelId: 'gemini-2.5-pro',
+        apiKeyPreview: null,
+        isConfigured: false,
+        validatedAt: null,
+        latencyMs: null,
+      },
+    });
+
+    const saveMock = vi.fn().mockResolvedValue({
+      tier: 'premium',
+      provider: 'gemini',
+      modelId: 'gemini-2.5-pro',
+      apiKeyPreview: 'AIza••••9999',
+      isConfigured: true,
+      validatedAt: '2026-12-03T00:01:00.000Z',
+      latencyMs: 95,
+      modelResponsePreview: 'OK',
+    });
+
+    render(<SettingsPage fetchConfigsFn={fetchMock} saveConfigFn={saveMock} />);
+
+    expect(
+      await screen.findByText(/Verified · gemini-2\.5-flash-lite \(110 ms\)/i),
+    ).toBeInTheDocument();
+
+    const premiumKeyInput = screen.getByLabelText('Gemini API Key', {
+      selector: '#premium-api-key-input',
+    });
+    fireEvent.change(premiumKeyInput, { target: { value: 'AIzaSyBackendKey9999' } });
+
+    const submitPremiumBtn = screen.getByRole('button', {
+      name: /Validate & Save Premium Tier/i,
+    });
+    fireEvent.click(submitPremiumBtn);
+
+    await waitFor(() => {
+      expect(saveMock).toHaveBeenCalledWith('premium', {
+        modelId: 'gemini-2.5-pro',
+        apiKey: 'AIzaSyBackendKey9999',
+      });
+    });
+
+    expect(
+      await screen.findByText(/Verified · gemini-2\.5-pro \(95 ms\)/i),
     ).toBeInTheDocument();
   });
 });

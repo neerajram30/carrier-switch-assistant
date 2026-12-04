@@ -9,6 +9,7 @@ import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
 import { FileText, Sparkles } from "lucide-react";
+import type { UserQuotaStatus } from "@/lib/ai-quota";
 import { useResumeUpload } from "../hooks/useResumeUpload";
 import { saveExtractedDataToStorage } from "../services/onboarding-storage";
 import type {
@@ -37,6 +38,7 @@ interface ResumeUploadStepProps {
   uploadFn?: (file: File) => Promise<UploadResumeResult>;
   processFn?: (resumeId: string) => Promise<ProcessedResumeResult>;
   autoProcess?: boolean;
+  quotaStatus?: UserQuotaStatus | null;
 }
 
 export function ResumeUploadStep({
@@ -46,6 +48,7 @@ export function ResumeUploadStep({
   uploadFn = uploadResumeDirectly,
   processFn = processResume,
   autoProcess = false,
+  quotaStatus = null,
 }: ResumeUploadStepProps) {
   const [telemetryStepIndex, setTelemetryStepIndex] = useState(0);
   const [promptText, setPromptText] = useState("");
@@ -201,6 +204,23 @@ export function ResumeUploadStep({
         }}
       >
         {/* Prompt Input Box */}
+        {quotaStatus && quotaStatus.resumeExtractionsLimit !== null && (
+          <div
+            role="status"
+            style={{
+              padding: "8px 12px",
+              borderRadius: 10,
+              background: "rgba(91, 99, 211, 0.08)",
+              border: "1px solid rgba(152, 164, 247, 0.22)",
+              fontSize: "0.76rem",
+              color: "#c9d3ee",
+            }}
+          >
+            Free Plan: {quotaStatus.resumeExtractionsRemaining} of{" "}
+            {quotaStatus.resumeExtractionsLimit} AI resume extractions remaining.
+          </div>
+        )}
+
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <label
             htmlFor="career-prompt-input"

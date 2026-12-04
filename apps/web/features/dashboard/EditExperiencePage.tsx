@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
@@ -10,7 +11,9 @@ import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Text } from '@astryxdesign/core/Text';
 import {
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
+  Compass,
   FileUp,
   Loader2,
   UploadCloud,
@@ -27,6 +30,7 @@ import {
   processResume,
 } from '@/features/onboarding/services/resume-storage.service';
 import { getAuthHeaders } from '@/lib/auth-headers';
+import { fetchAiQuota, type UserQuotaStatus } from '@/lib/ai-quota';
 import type {
   CareerProfileData,
   ExtractedCareerData,
@@ -47,16 +51,6 @@ interface EditExperiencePageProps {
   processFn?: typeof processResume;
 }
 
-const DEFAULT_SAMPLE: ExtractedCareerData = {
-  name: 'Candidate',
-  currentRole: 'Software Engineer',
-  yearsOfExperience: 3,
-  skills: ['TypeScript', 'React', 'Node.js'],
-  workExperience: [],
-  education: [],
-  projects: [],
-};
-
 export function EditExperiencePage({
   initialData,
   saveProfileFn = saveCareerProfile,
@@ -71,14 +65,20 @@ export function EditExperiencePage({
     router = null;
   }
 
-  const cachedExperience = initialData
-    ? null
-    : readClientCache<ExtractedCareerData>('experience:profile');
-
-  const [extractedData, setExtractedData] = useState<ExtractedCareerData>(
-    () => initialData || cachedExperience || { ...DEFAULT_SAMPLE },
+  const [extractedData, setExtractedData] = useState<ExtractedCareerData | null>(
+    () =>
+      initialData ||
+      readClientCache<ExtractedCareerData>('experience:profile') ||
+      null,
   );
-  const [isLoadingProfile, setIsLoadingProfile] = useState<boolean>(false);
+  const [isLoadingProfile, setIsLoadingProfile] = useState<boolean>(
+    () =>
+      !initialData &&
+      !readClientCache<ExtractedCareerData>('experience:profile'),
+  );
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [profileNotFound, setProfileNotFound] = useState<boolean>(false);
+  const [reloadTrigger, setReloadTrigger] = useState<number>(0);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState<boolean>(false);
@@ -91,99 +91,141 @@ export function EditExperiencePage({
   const [processedData, setProcessedData] = useState<ExtractedCareerData | null>(null);
   const [reuploadCount, setReuploadCount] = useState<number>(0);
   const [reuploadBannerMessage, setReuploadBannerMessage] = useState<string | null>(null);
+  const [quotaStatus, setQuotaStatus] = useState<UserQuotaStatus | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (initialData || !isReuploadDialogOpen) return;
+    let active = true;
+    fetchAiQuota()
+      .then((q) => {
+        if (active && q) setQuotaStatus(q);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [initialData, isReuploadDialogOpen]);
 
   useEffect(() => {
     if (initialData) return;
 
     let isMounted = true;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
 
     async function loadInitialProfileData() {
       // Yield to event loop to avoid cascading renders
       await new Promise((resolve) => setTimeout(resolve, 0));
       if (!isMounted) return;
 
-      let hasLocalData = Boolean(cachedExperience);
+      let localData: ExtractedCareerData | null = readClientCache<ExtractedCareerData>(
+        'experience:profile',
+      );
 
       const fromStorage = getExtractedDataFromStorage();
-      if (fromStorage) {
-        hasLocalData = true;
-        setExtractedData((prev) => ({ ...prev, ...fromStorage }));
+      if (fromStorage && fromStorage.currentRole) {
+        localData = { ...(localData || {}), ...fromStorage };
+        setExtractedData(localData);
       }
 
       try {
         const storedProfile = sessionStorage.getItem('csa_career_profile');
         if (storedProfile) {
-          hasLocalData = true;
           const parsed = JSON.parse(storedProfile);
-          setExtractedData((prev) => ({
-            ...prev,
-            currentRole: parsed.currentRole || prev.currentRole,
-            yearsOfExperience: Number(parsed.yearsOfExperience) || prev.yearsOfExperience,
-            skills: Array.isArray(parsed.skills) && parsed.skills.length > 0 ? parsed.skills : prev.skills,
-            targetRole: parsed.targetRole || prev.targetRole,
-            summary: parsed.summary || prev.summary,
-            workExperience:
-              Array.isArray(parsed.workExperience) && parsed.workExperience.length > 0
+          if (parsed && typeof parsed === 'object' && parsed.currentRole) {
+            localData = {
+              name: parsed.name || localData?.name || null,
+              currentRole: parsed.currentRole,
+              yearsOfExperience: Number(parsed.yearsOfExperience) || 0,
+              skills: Array.isArray(parsed.skills) ? parsed.skills : [],
+              targetRole: parsed.targetRole || localData?.targetRole || undefined,
+              summary: parsed.summary || localData?.summary || undefined,
+              workExperience: Array.isArray(parsed.workExperience)
                 ? parsed.workExperience
-                : prev.workExperience,
-            education:
-              Array.isArray(parsed.education) && parsed.education.length > 0
+                : localData?.workExperience || [],
+              education: Array.isArray(parsed.education)
                 ? parsed.education
-                : prev.education,
-            projects:
-              Array.isArray(parsed.projects) && parsed.projects.length > 0
+                : localData?.education || [],
+              projects: Array.isArray(parsed.projects)
                 ? parsed.projects
-                : prev.projects,
-          }));
+                : localData?.projects || [],
+            };
+            setExtractedData(localData);
+          }
         }
       } catch {
         // Fallback silently
       }
 
-      if (!hasLocalData && isMounted) {
+      if (!localData && isMounted) {
         setIsLoadingProfile(true);
       }
 
-      // Fetch canonical career profile directly from PostgreSQL database if available
+      // Fetch canonical career profile directly from PostgreSQL database
       try {
         const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
         const res = await fetch(`${apiUrl}/api/v1/career-profile`, {
           headers: getAuthHeaders(),
+          signal: controller.signal,
         });
-        if (res.ok && isMounted) {
+        if (!isMounted) return;
+
+        if (res.ok) {
           const profile = await res.json();
-          if (profile) {
-            setExtractedData((prev) => {
-              const next: ExtractedCareerData = {
-                ...prev,
-                currentRole: profile.currentRole || prev.currentRole,
-                yearsOfExperience: Number(profile.yearsOfExperience) || prev.yearsOfExperience,
-                skills: profile.skills && profile.skills.length > 0 ? profile.skills : prev.skills,
-                targetRole: profile.targetRole || prev.targetRole,
-                summary: profile.summary || prev.summary,
-                workExperience:
-                  Array.isArray(profile.workExperience) && profile.workExperience.length > 0
-                    ? profile.workExperience
-                    : prev.workExperience,
-                education:
-                  Array.isArray(profile.education) && profile.education.length > 0
-                    ? profile.education
-                    : prev.education,
-                projects:
-                  Array.isArray(profile.projects) && profile.projects.length > 0
-                    ? profile.projects
-                    : prev.projects,
-              };
-              writeClientCache('experience:profile', next);
-              return next;
-            });
+          if (profile && profile.currentRole) {
+            const next: ExtractedCareerData = {
+              name: profile.name || localData?.name || null,
+              currentRole: profile.currentRole,
+              yearsOfExperience: Number(profile.yearsOfExperience) || 0,
+              skills: Array.isArray(profile.skills) ? profile.skills : [],
+              targetRole: profile.targetRole || undefined,
+              summary: profile.summary || undefined,
+              workExperience: Array.isArray(profile.workExperience)
+                ? profile.workExperience
+                : [],
+              education: Array.isArray(profile.education)
+                ? profile.education
+                : [],
+              projects: Array.isArray(profile.projects)
+                ? profile.projects
+                : [],
+            };
+            setExtractedData(next);
+            setLoadError(null);
+            setProfileNotFound(false);
+            writeClientCache('experience:profile', next);
+          } else if (!localData) {
+            setProfileNotFound(true);
+          }
+        } else if (res.status === 404) {
+          if (!localData) {
+            setProfileNotFound(true);
+          }
+        } else {
+          const errJson = await res.json().catch(() => ({}));
+          const msg =
+            errJson.message ||
+            `Failed to load profile from database (${res.status} ${res.statusText}).`;
+          if (!localData) {
+            setLoadError(msg);
           }
         }
-      } catch {
-        // Keep fallback data
+      } catch (err: unknown) {
+        if (!isMounted) return;
+        if (!localData) {
+          const isAbort = err instanceof Error && err.name === 'AbortError';
+          setLoadError(
+            isAbort
+              ? 'Request timed out while loading your profile from the database. Please check your API connection and retry.'
+              : err instanceof Error
+                ? err.message
+                : 'Unable to load your profile from the database.',
+          );
+        }
       } finally {
+        clearTimeout(timeoutId);
         if (isMounted) {
           setIsLoadingProfile(false);
         }
@@ -194,8 +236,10 @@ export function EditExperiencePage({
 
     return () => {
       isMounted = false;
+      clearTimeout(timeoutId);
+      controller.abort();
     };
-  }, [initialData, cachedExperience]);
+  }, [initialData, reloadTrigger]);
 
   const handleConfirm = async (
     profile: CareerProfileData,
@@ -234,11 +278,12 @@ export function EditExperiencePage({
       setTimeout(() => {
         router?.push('/');
       }, 900);
-    } catch {
-      setSaveSuccess(true);
-      setTimeout(() => {
-        router?.push('/');
-      }, 750);
+    } catch (err: unknown) {
+      setSaveError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to save your career profile to the database. Please try again.',
+      );
     } finally {
       setIsSaving(false);
     }
@@ -449,6 +494,129 @@ export function EditExperiencePage({
       {/* Editable Experience & Profile Review Component */}
       {isLoadingProfile ? (
         <ReviewPageSkeleton hideTopHeader />
+      ) : loadError && !extractedData ? (
+        <Card
+          variant="default"
+          elevation="low"
+          style={{
+            background: 'rgba(21, 22, 33, 0.95)',
+            border: '1.5px solid rgba(239, 68, 68, 0.45)',
+            padding: '36px 32px',
+            textAlign: 'center',
+            borderRadius: 16,
+          }}
+        >
+          <VStack gap={4} align="center">
+            <div
+              style={{
+                width: 52,
+                height: 52,
+                borderRadius: '50%',
+                background: 'rgba(239, 68, 68, 0.15)',
+                border: '1px solid rgba(239, 68, 68, 0.4)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#F87171',
+              }}
+            >
+              <AlertTriangle size={26} />
+            </div>
+            <VStack gap={2} align="center">
+              <Heading level={2} weight="semibold" style={{ color: '#ffffff' }}>
+                Unable to Load Profile Data
+              </Heading>
+              <Text
+                type="supporting"
+                color="secondary"
+                style={{ maxWidth: 540, lineHeight: 1.6, color: '#FCA5A5' }}
+              >
+                {loadError}
+              </Text>
+            </VStack>
+            <button
+              type="button"
+              onClick={() => {
+                setLoadError(null);
+                setIsLoadingProfile(true);
+                setReloadTrigger((prev) => prev + 1);
+              }}
+              style={{
+                background:
+                  'linear-gradient(353deg, rgb(91, 99, 211) 17.51%, rgb(124, 135, 247) 183.08%)',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: 9999,
+                padding: '10px 26px',
+                fontSize: '0.88rem',
+                fontWeight: 500,
+                cursor: 'pointer',
+              }}
+            >
+              Retry Synchronization
+            </button>
+          </VStack>
+        </Card>
+      ) : (profileNotFound || !extractedData) ? (
+        <Card
+          variant="default"
+          elevation="low"
+          style={{
+            background: 'var(--color-carbon-surface, #151621)',
+            border: '1px solid var(--color-gunmetal, #1f2433)',
+            padding: '48px 32px',
+            textAlign: 'center',
+            borderRadius: 16,
+          }}
+        >
+          <VStack gap={4} align="center">
+            <div
+              style={{
+                width: 60,
+                height: 60,
+                borderRadius: '50%',
+                background: 'rgba(91, 99, 211, 0.12)',
+                border: '1px solid rgba(152, 164, 247, 0.3)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: 'var(--color-periwinkle-glow, #98a4f7)',
+              }}
+            >
+              <Compass size={28} />
+            </div>
+            <VStack gap={2} align="center">
+              <Heading level={2} weight="semibold" style={{ color: '#ffffff' }}>
+                No Career Profile Found Yet
+              </Heading>
+              <Text
+                type="supporting"
+                color="secondary"
+                style={{ maxWidth: 520, lineHeight: 1.6 }}
+              >
+                Upload your resume or complete onboarding to populate your experience, verified skills, and transition baseline.
+              </Text>
+            </VStack>
+            <Link href="/onboarding" style={{ textDecoration: 'none' }}>
+              <button
+                type="button"
+                style={{
+                  background:
+                    'linear-gradient(353deg, rgb(91, 99, 211) 17.51%, rgb(124, 135, 247) 183.08%)',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: 9999,
+                  padding: '10px 26px',
+                  fontSize: '0.88rem',
+                  fontWeight: 500,
+                  cursor: 'pointer',
+                }}
+              >
+                Start Onboarding →
+              </button>
+            </Link>
+          </VStack>
+        </Card>
       ) : (
         <ExtractedDataReviewStep
           key={reuploadCount}
@@ -587,6 +755,45 @@ export function EditExperiencePage({
               </div>
             </div>
 
+            {/* Free Tier AI Extraction Quota Status */}
+            {quotaStatus && quotaStatus.resumeExtractionsLimit !== null && (
+              <div
+                role="status"
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: 8,
+                  background:
+                    quotaStatus.resumeExtractionsRemaining === 0
+                      ? 'rgba(245, 158, 11, 0.12)'
+                      : 'rgba(91, 99, 211, 0.1)',
+                  border:
+                    quotaStatus.resumeExtractionsRemaining === 0
+                      ? '1px solid rgba(245, 158, 11, 0.35)'
+                      : '1px solid rgba(152, 164, 247, 0.25)',
+                  color:
+                    quotaStatus.resumeExtractionsRemaining === 0
+                      ? '#fde68a'
+                      : '#c9d3ee',
+                  fontSize: '0.78rem',
+                  lineHeight: 1.45,
+                }}
+              >
+                {quotaStatus.resumeExtractionsRemaining === 0 ? (
+                  <span>
+                    Free Plan limit reached ({quotaStatus.resumeExtractionsUsed}/
+                    {quotaStatus.resumeExtractionsLimit} AI resume extractions used).
+                    Manual editing on this page remains unlimited.
+                  </span>
+                ) : (
+                  <span>
+                    Free Plan: <strong style={{ color: '#ffffff' }}>{quotaStatus.resumeExtractionsRemaining}</strong> of{' '}
+                    {quotaStatus.resumeExtractionsLimit} AI resume extractions remaining.
+                    Manual profile edits are unlimited.
+                  </span>
+                )}
+              </div>
+            )}
+
             {/* Error Banner if any */}
             {reuploadError && (
               <div
@@ -605,13 +812,22 @@ export function EditExperiencePage({
 
             {/* File Upload Selector Zone */}
             <div
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => {
+                if (quotaStatus?.resumeExtractionsRemaining === 0) return;
+                fileInputRef.current?.click();
+              }}
               style={{
                 border: '1.5px dashed var(--color-gunmetal, #1f2433)',
                 borderRadius: 12,
                 padding: '24px 16px',
                 textAlign: 'center',
-                cursor: isProcessingResume ? 'wait' : 'pointer',
+                cursor:
+                  quotaStatus?.resumeExtractionsRemaining === 0
+                    ? 'not-allowed'
+                    : isProcessingResume
+                      ? 'wait'
+                      : 'pointer',
+                opacity: quotaStatus?.resumeExtractionsRemaining === 0 ? 0.55 : 1,
                 background: 'rgba(255, 255, 255, 0.02)',
                 transition: 'all 0.2s ease',
                 display: 'flex',
@@ -626,6 +842,7 @@ export function EditExperiencePage({
                 type="file"
                 data-testid="reupload-file-input"
                 aria-label="Upload new resume file"
+                disabled={quotaStatus?.resumeExtractionsRemaining === 0}
                 accept=".pdf,.docx,.doc,.txt"
                 onChange={handleFileChange}
                 style={{ display: 'none' }}

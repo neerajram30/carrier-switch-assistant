@@ -16,7 +16,7 @@ export function UserTiersOverview({ configs, adminEmail }: UserTiersOverviewProp
       title: 'Free Users',
       subtitle: 'Standard onboarding, baseline resume parsing & core roadmap access',
       badge: 'Free Tier',
-      icon: <Users size={15} aria-hidden="true" />,
+      icon: <Users size={16} aria-hidden="true" />,
       config: configs.free,
     },
     {
@@ -24,7 +24,7 @@ export function UserTiersOverview({ configs, adminEmail }: UserTiersOverviewProp
       title: 'Premium Users',
       subtitle: 'Deep trajectory synthesis, priority model routing & multi-roadmap planning',
       badge: 'Premium Tier',
-      icon: <Sparkles size={15} aria-hidden="true" />,
+      icon: <Sparkles size={16} aria-hidden="true" />,
       config: configs.premium,
     },
   ];
@@ -34,20 +34,42 @@ export function UserTiersOverview({ configs, adminEmail }: UserTiersOverviewProp
       {/* UI Preview Mode Banner */}
       <div
         role="note"
-        className="flex items-start gap-3 rounded-2xl border border-[#1f2433] bg-[#151621] px-4 py-3 text-xs text-[#c9d3ee]"
+        style={{
+          background: 'var(--color-carbon-surface, #151621)',
+          border: '1px solid var(--color-gunmetal, #1f2433)',
+          boxShadow:
+            'var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)',
+          borderRadius: 14,
+          padding: '12px 18px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
+        }}
       >
         <Info
           size={16}
           aria-hidden="true"
-          className="mt-0.5 shrink-0 text-[#98a4f7]"
+          style={{ color: 'var(--color-periwinkle-glow, #98a4f7)', flexShrink: 0 }}
         />
-        <div className="flex flex-col gap-0.5 leading-relaxed">
-          <span className="font-medium text-white">
-            UI Preview Mode · Signed in as Admin ({adminEmail})
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <span
+            style={{
+              fontSize: '0.82rem',
+              fontWeight: 500,
+              color: 'var(--color-pure-white, #ffffff)',
+            }}
+          >
+            Encrypted Backend Storage · Signed in as Admin ({adminEmail})
           </span>
-          <span className="text-[#646e87]">
-            Submitting validates live communication directly against the Google Gemini API.
-            Non-sensitive status metadata is stored locally until backend persistence is confirmed.
+          <span
+            style={{
+              fontSize: '0.74rem',
+              color: 'var(--color-muted-steel, #646e87)',
+              lineHeight: 1.45,
+            }}
+          >
+            Submitting validates live communication on the server against Google Gemini,
+            encrypts keys with AES-256-GCM, and stores tier routing in PostgreSQL.
           </span>
         </div>
       </div>
@@ -60,34 +82,76 @@ export function UserTiersOverview({ configs, adminEmail }: UserTiersOverviewProp
           return (
             <div
               key={tier.id}
-              className="rounded-2xl border border-[#1f2433] bg-[#151621] p-4 flex flex-col gap-3"
               style={{
+                background: 'var(--color-carbon-surface, #151621)',
+                border: '1px solid var(--color-gunmetal, #1f2433)',
                 boxShadow:
                   'var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)',
+                borderRadius: 14,
+                padding: 'clamp(14px, 2.5vw, 20px)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
               }}
             >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#1f2433] bg-[#0f101a] text-[#98a4f7]">
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span
+                    style={{
+                      color: 'var(--color-periwinkle-glow, #98a4f7)',
+                      display: 'flex',
+                      alignItems: 'center',
+                    }}
+                  >
                     {tier.icon}
                   </span>
-                  <div>
-                    <h2
-                      id={tier.id === 'free' ? 'tier-routing-heading' : undefined}
-                      className="text-sm font-medium text-white tracking-tight"
-                    >
-                      {tier.title}
-                    </h2>
-                    <p className="text-[11px] text-[#646e87]">{tier.badge}</p>
-                  </div>
+                  <h2
+                    id={tier.id === 'free' ? 'tier-routing-heading' : undefined}
+                    style={{
+                      fontSize: '1rem',
+                      fontWeight: 500,
+                      color: 'var(--color-pure-white, #ffffff)',
+                      margin: 0,
+                      letterSpacing: '-0.01em',
+                    }}
+                  >
+                    {tier.title}
+                  </h2>
+                  <span
+                    style={{
+                      fontSize: '0.7rem',
+                      fontWeight: 500,
+                      color: 'var(--color-muted-steel, #646e87)',
+                    }}
+                  >
+                    · {tier.badge}
+                  </span>
                 </div>
 
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                    isVerified
-                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                      : 'border-[#1f2433] bg-[#0f101a] text-[#c9d3ee]'
-                  }`}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    borderRadius: 9999,
+                    padding: '3px 10px',
+                    fontSize: '0.72rem',
+                    fontWeight: 500,
+                    border: isVerified
+                      ? '1px solid rgba(16, 185, 129, 0.35)'
+                      : '1px solid var(--color-gunmetal, #1f2433)',
+                    background: isVerified
+                      ? 'rgba(16, 185, 129, 0.1)'
+                      : 'var(--color-void-black, #0f101a)',
+                    color: isVerified ? '#86EFAC' : 'var(--color-frost, #c9d3ee)',
+                  }}
                 >
                   {isVerified ? (
                     <CheckCircle2 size={12} aria-hidden="true" />
@@ -98,11 +162,41 @@ export function UserTiersOverview({ configs, adminEmail }: UserTiersOverviewProp
                 </span>
               </div>
 
-              <p className="text-xs text-[#c9d3ee] leading-relaxed">{tier.subtitle}</p>
+              <p
+                style={{
+                  fontSize: '0.78rem',
+                  color: 'var(--color-muted-steel, #646e87)',
+                  margin: 0,
+                  lineHeight: 1.5,
+                }}
+              >
+                {tier.subtitle}
+              </p>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#1f2433] bg-[#0f101a] px-3 py-2 text-xs">
-                <span className="text-[#646e87]">Assigned Gemini Model</span>
-                <code className="font-mono text-[11px] text-[#98a4f7]">
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  flexWrap: 'wrap',
+                  borderRadius: 10,
+                  border: '1px solid var(--color-gunmetal, #1f2433)',
+                  background: 'var(--color-void-black, #0f101a)',
+                  padding: '8px 12px',
+                  fontSize: '0.78rem',
+                }}
+              >
+                <span style={{ color: 'var(--color-muted-steel, #646e87)' }}>
+                  Assigned Gemini Model
+                </span>
+                <code
+                  style={{
+                    fontFamily: 'var(--font-geist-mono, monospace)',
+                    fontSize: '0.76rem',
+                    color: 'var(--color-periwinkle-glow, #98a4f7)',
+                  }}
+                >
                   {effectiveModel}
                 </code>
               </div>

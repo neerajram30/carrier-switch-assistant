@@ -19,9 +19,9 @@ export function Skeleton({
 
   return (
     <div
-      className={`animate-pulse bg-[#151621] border border-[#1f2433] ${variantClasses} ${className}`}
+      className={`skeleton-filled ${variantClasses} ${className}`}
       style={{
-        boxShadow: 'var(--shadow-subtle, rgba(255, 255, 255, 0.05) 0px 1px 3px 0px inset)',
+        backgroundColor: '#22263a',
         ...style,
       }}
       aria-hidden="true"

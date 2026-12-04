@@ -11,10 +11,14 @@ import { RegisterDto } from './dto/register.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { OAuthSyncDto } from './dto/oauth-sync.dto.js';
 
+export const ADMIN_EMAIL = 'neerajramachandran30@gmail.com';
+
 export interface AuthTokenPayload {
   sub: string;
   email: string;
   name?: string | null;
+  role?: 'admin' | 'user';
+  tier?: 'free' | 'premium';
 }
 
 export interface AuthResponse {
@@ -23,6 +27,8 @@ export interface AuthResponse {
     email: string;
     name?: string | null;
     image?: string | null;
+    role: 'admin' | 'user';
+    tier: 'free' | 'premium';
     hasProfile?: boolean;
   };
   accessToken: string;
@@ -43,11 +49,32 @@ export class AuthService {
     );
   }
 
-  generateToken(user: { id: string; email: string; name?: string | null }): string {
+  private resolveRole(email: string, dbRole?: string | null): 'admin' | 'user' {
+    if (dbRole === 'ADMIN' || email.trim().toLowerCase() === ADMIN_EMAIL) {
+      return 'admin';
+    }
+    return 'user';
+  }
+
+  private resolveTier(dbTier?: string | null): 'free' | 'premium' {
+    return dbTier === 'PREMIUM' ? 'premium' : 'free';
+  }
+
+  generateToken(user: {
+    id: string;
+    email: string;
+    name?: string | null;
+    role?: string | null;
+    tier?: string | null;
+  }): string {
+    const role = this.resolveRole(user.email, user.role);
+    const tier = this.resolveTier(user.tier);
     const payload: AuthTokenPayload = {
       sub: user.id,
       email: user.email,
       name: user.name,
+      role,
+      tier,
     };
     return jwt.sign(payload, this.getJwtSecret(), { expiresIn: '7d' });
   }
@@ -61,8 +88,9 @@ export class AuthService {
   }
 
   async register(dto: RegisterDto): Promise<AuthResponse> {
+    const normalizedEmail = dto.email.toLowerCase().trim();
     const existing = await this.prisma.user.findUnique({
-      where: { email: dto.email.toLowerCase().trim() },
+      where: { email: normalizedEmail },
     });
 
     if (existing) {
@@ -71,12 +99,15 @@ export class AuthService {
 
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(dto.password, salt);
+    const isAdmin = normalizedEmail === ADMIN_EMAIL;
 
     const user = await this.prisma.user.create({
       data: {
-        email: dto.email.toLowerCase().trim(),
+        email: normalizedEmail,
         name: dto.name?.trim() || null,
         passwordHash,
+        role: isAdmin ? 'ADMIN' : 'USER',
+        tier: 'FREE',
       },
     });
 
@@ -88,6 +119,8 @@ export class AuthService {
         email: user.email,
         name: user.name,
         image: user.image,
+        role: this.resolveRole(user.email, user.role),
+        tier: this.resolveTier(user.tier),
       },
       accessToken,
     };
@@ -116,6 +149,8 @@ export class AuthService {
         email: user.email,
         name: user.name,
         image: user.image,
+        role: this.resolveRole(user.email, user.role),
+        tier: this.resolveTier(user.tier),
         hasProfile: !!user.careerProfile,
       },
       accessToken,
@@ -148,6 +183,11 @@ export class AuthService {
           email: existingAccount.user.email,
           name: existingAccount.user.name,
           image: existingAccount.user.image,
+          role: this.resolveRole(
+            existingAccount.user.email,
+            existingAccount.user.role,
+          ),
+          tier: this.resolveTier(existingAccount.user.tier),
           hasProfile: !!existingAccount.user.careerProfile,
         },
         accessToken,
@@ -161,11 +201,14 @@ export class AuthService {
     });
 
     if (!user) {
+      const isAdmin = normalizedEmail === ADMIN_EMAIL;
       user = await this.prisma.user.create({
         data: {
           email: normalizedEmail,
           name: dto.name?.trim() || null,
           image: dto.image || null,
+          role: isAdmin ? 'ADMIN' : 'USER',
+          tier: 'FREE',
         },
         include: { careerProfile: true },
       });
@@ -189,6 +232,8 @@ export class AuthService {
         email: user.email,
         name: user.name,
         image: user.image,
+        role: this.resolveRole(user.email, user.role),
+        tier: this.resolveTier(user.tier),
         hasProfile: !!user.careerProfile,
       },
       accessToken,

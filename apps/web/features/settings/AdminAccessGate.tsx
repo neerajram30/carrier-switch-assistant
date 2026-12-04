@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
 import { Lock, ShieldAlert, User } from 'lucide-react';
 import type { UserTier } from '@/lib/admin';
 
@@ -19,29 +18,70 @@ export function AdminAccessGate({
   const tierLabel = userTier === 'premium' ? 'Premium Plan' : 'Free Plan';
 
   return (
-    <div className="flex flex-col gap-5 max-w-3xl">
+    <div className="w-full flex flex-col gap-4">
       {/* Current User Account & Plan Card */}
       <section
         aria-labelledby="account-summary-heading"
-        className="rounded-2xl border border-[#1f2433] bg-[#151621] p-5 flex flex-col gap-4"
+        style={{
+          background: 'var(--color-carbon-surface, #151621)',
+          border: '1px solid var(--color-gunmetal, #1f2433)',
+          boxShadow:
+            'var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)',
+          borderRadius: 14,
+          padding: 'clamp(14px, 2.5vw, 20px)',
+        }}
       >
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#1f2433] bg-[#0f101a] text-[#98a4f7]">
-              <User size={16} aria-hidden="true" />
-            </span>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <User
+              size={16}
+              aria-hidden="true"
+              style={{ color: 'var(--color-periwinkle-glow, #98a4f7)' }}
+            />
             <div>
               <h2
                 id="account-summary-heading"
-                className="text-base font-medium text-white tracking-tight"
+                style={{
+                  fontSize: '1rem',
+                  fontWeight: 500,
+                  color: 'var(--color-pure-white, #ffffff)',
+                  margin: 0,
+                  letterSpacing: '-0.01em',
+                }}
               >
                 Account &amp; Plan Overview
               </h2>
-              <p className="text-xs text-[#646e87]">{currentEmail}</p>
+              <p
+                style={{
+                  fontSize: '0.76rem',
+                  color: 'var(--color-muted-steel, #646e87)',
+                  margin: '2px 0 0 0',
+                }}
+              >
+                {currentEmail}
+              </p>
             </div>
           </div>
 
-          <span className="rounded-full border border-[#1f2433] bg-[#0f101a] px-3 py-1 text-xs font-medium text-[#c9d3ee]">
+          <span
+            style={{
+              borderRadius: 9999,
+              border: '1px solid var(--color-gunmetal, #1f2433)',
+              background: 'var(--color-void-black, #0f101a)',
+              padding: '4px 12px',
+              fontSize: '0.74rem',
+              fontWeight: 500,
+              color: 'var(--color-frost, #c9d3ee)',
+            }}
+          >
             {tierLabel}
           </span>
         </div>
@@ -51,40 +91,71 @@ export function AdminAccessGate({
       <section
         role="status"
         aria-labelledby="admin-restricted-heading"
-        className="rounded-2xl border border-[#1f2433] bg-[#151621] p-6 flex flex-col gap-4"
+        style={{
+          background: 'var(--color-carbon-surface, #151621)',
+          border: '1px solid var(--color-gunmetal, #1f2433)',
+          boxShadow:
+            'var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)',
+          borderRadius: 14,
+          padding: 'clamp(14px, 2.5vw, 20px)',
+        }}
       >
-        <div className="flex items-start gap-3">
-          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-amber-500/30 bg-amber-500/10 text-amber-300">
-            <ShieldAlert size={18} aria-hidden="true" />
-          </span>
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center gap-2">
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+          <ShieldAlert
+            size={16}
+            aria-hidden="true"
+            style={{ color: '#FBBF24', marginTop: 2, flexShrink: 0 }}
+          />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <h2
                 id="admin-restricted-heading"
-                className="text-base font-medium text-white tracking-tight"
+                style={{
+                  fontSize: '1rem',
+                  fontWeight: 500,
+                  color: 'var(--color-pure-white, #ffffff)',
+                  margin: 0,
+                  letterSpacing: '-0.01em',
+                }}
               >
                 Administrator Access Required
               </h2>
-              <span className="inline-flex items-center gap-1 rounded-full border border-[#1f2433] bg-[#0f101a] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-[#646e87]">
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  borderRadius: 9999,
+                  border: '1px solid var(--color-gunmetal, #1f2433)',
+                  background: 'var(--color-void-black, #0f101a)',
+                  padding: '2px 8px',
+                  fontSize: '0.68rem',
+                  fontWeight: 500,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.04em',
+                  color: 'var(--color-muted-steel, #646e87)',
+                }}
+              >
                 <Lock size={10} aria-hidden="true" />
                 <span>Restricted</span>
               </span>
             </div>
-            <p className="text-xs text-[#c9d3ee] leading-relaxed">
+            <p
+              style={{
+                fontSize: '0.8rem',
+                color: 'var(--color-frost, #c9d3ee)',
+                margin: 0,
+                lineHeight: 1.5,
+              }}
+            >
               AI model selection, Gemini API key integration, and Free / Premium tier
               routing are restricted to the workspace administrator (
-              <span className="text-[#98a4f7]">{adminEmail}</span>).
+              <span style={{ color: 'var(--color-periwinkle-glow, #98a4f7)' }}>
+                {adminEmail}
+              </span>
+              ).
             </p>
           </div>
-        </div>
-
-        <div className="flex items-center gap-3 pt-1">
-          <Link
-            href="/"
-            className="inline-flex items-center rounded-full border border-[#1f2433] px-4 py-2 text-xs font-medium text-[#c9d3ee] hover:border-[#939db8] hover:text-white transition-colors"
-          >
-            Return to Dashboard
-          </Link>
         </div>
       </section>
     </div>

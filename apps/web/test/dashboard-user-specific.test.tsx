@@ -1,7 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import DashboardPage from '../features/dashboard/DashboardPage';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSession } from 'next-auth/react';
+import DashboardPage from '../features/dashboard/DashboardPage';
+import { invalidateClientCache } from '../lib/client-cache';
 
 const mockPush = vi.fn();
 
@@ -15,6 +16,9 @@ vi.mock('next/navigation', () => ({
 describe('User-Specific Dashboard & Session Access Tests', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    sessionStorage.clear();
+    localStorage.clear();
+    invalidateClientCache();
   });
 
   it('redirects to /login when user session is not found (unauthenticated)', async () => {
@@ -161,5 +165,33 @@ describe('User-Specific Dashboard & Session Access Tests', () => {
         }),
       }),
     );
+  });
+
+  it('shows sync warning with Retry button without auto-retrying when API fails', async () => {
+    vi.mocked(useSession).mockReturnValue({
+      data: {
+        user: {
+          id: 'user-alice-1234',
+          name: 'Alice Johnson',
+          email: 'alice@example.com',
+        },
+        expires: '2099-01-01',
+      },
+      status: 'authenticated',
+      update: vi.fn(),
+    });
+
+    const fetchMock = vi.fn().mockRejectedValue(new Error('Network error'));
+    global.fetch = fetchMock;
+
+    render(<DashboardPage />);
+
+    expect(
+      await screen.findByText(/Unable to reach the Career Switch API/i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Retry/i })).toBeInTheDocument();
+
+    // Should fetch once (4 parallel endpoints), never continuously retrying
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 });

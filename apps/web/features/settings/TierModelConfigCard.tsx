@@ -79,53 +79,121 @@ export function TierModelConfigCard({
       onSubmit={handleFormSubmit}
       noValidate
       aria-labelledby={`${tier}-tier-heading`}
-      className="rounded-2xl border border-[#1f2433] bg-[#151621] p-5 flex flex-col justify-between gap-5"
+      style={{
+        background: 'var(--color-carbon-surface, #151621)',
+        border: '1px solid var(--color-gunmetal, #1f2433)',
+        boxShadow:
+          'var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)',
+        borderRadius: 14,
+        padding: 'clamp(14px, 2.5vw, 20px)',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+        gap: 16,
+      }}
     >
-      <div className="flex flex-col gap-4">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         {/* Card Header */}
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#1f2433] bg-[#0f101a] text-[#98a4f7]">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span
+              style={{
+                color: 'var(--color-periwinkle-glow, #98a4f7)',
+                display: 'flex',
+                alignItems: 'center',
+              }}
+            >
               {tier === 'premium' ? (
                 <Sparkles size={16} aria-hidden="true" />
               ) : (
                 <Users size={16} aria-hidden="true" />
               )}
             </span>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3
-                  id={`${tier}-tier-heading`}
-                  className="text-base font-medium text-white tracking-tight"
-                >
-                  {meta.title}
-                </h3>
-                <span className="rounded-full border border-[#1f2433] bg-[#0f101a] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-[#c9d3ee]">
-                  {meta.badge}
-                </span>
-              </div>
-              <p className="mt-0.5 text-xs text-[#646e87]">{meta.description}</p>
-            </div>
+            <h3
+              id={`${tier}-tier-heading`}
+              style={{
+                fontSize: '1rem',
+                fontWeight: 500,
+                color: 'var(--color-pure-white, #ffffff)',
+                margin: 0,
+                letterSpacing: '-0.01em',
+              }}
+            >
+              {meta.title}
+            </h3>
+            <span
+              style={{
+                fontSize: '0.7rem',
+                fontWeight: 500,
+                color: 'var(--color-muted-steel, #646e87)',
+              }}
+            >
+              · {meta.badge}
+            </span>
           </div>
+          <p
+            style={{
+              fontSize: '0.78rem',
+              color: 'var(--color-muted-steel, #646e87)',
+              margin: 0,
+            }}
+          >
+            {meta.description}
+          </p>
         </div>
 
         {/* Provider Row (Gemini Only) */}
-        <div className="flex items-center justify-between gap-2 rounded-[10px] border border-[#1f2433] bg-[#0f101a] px-3.5 py-2.5">
-          <div className="flex items-center gap-2">
-            <Cpu size={14} aria-hidden="true" className="text-[#98a4f7]" />
-            <span className="text-xs font-medium text-white">Google Gemini</span>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            borderRadius: 10,
+            border: '1px solid var(--color-gunmetal, #1f2433)',
+            background: 'var(--color-void-black, #0f101a)',
+            padding: '8px 12px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Cpu
+              size={14}
+              aria-hidden="true"
+              style={{ color: 'var(--color-periwinkle-glow, #98a4f7)' }}
+            />
+            <span
+              style={{
+                fontSize: '0.82rem',
+                fontWeight: 500,
+                color: 'var(--color-pure-white, #ffffff)',
+              }}
+            >
+              Google Gemini
+            </span>
           </div>
-          <span className="inline-flex items-center gap-1 text-[11px] text-[#646e87]">
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+              fontSize: '0.72rem',
+              color: 'var(--color-muted-steel, #646e87)',
+            }}
+          >
             <Lock size={11} aria-hidden="true" />
             <span>Gemini only</span>
           </span>
         </div>
 
         {/* Model Selector */}
-        <div className="flex flex-col gap-1.5">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <label
             htmlFor={`${tier}-model-select`}
-            className="text-xs font-medium text-[#c9d3ee]"
+            style={{
+              fontSize: '0.78rem',
+              fontWeight: 500,
+              color: 'var(--color-frost, #c9d3ee)',
+            }}
           >
             Gemini Model
           </label>
@@ -134,7 +202,12 @@ export function TierModelConfigCard({
             value={selectValue}
             disabled={isValidating}
             onChange={(e) => onModelSelect(tier, e.target.value)}
-            className="w-full px-3 py-2.5 text-sm text-white"
+            style={{
+              width: '100%',
+              padding: '9px 12px',
+              fontSize: '0.82rem',
+              color: '#ffffff',
+            }}
           >
             {GEMINI_MODEL_OPTIONS.map((option) => (
               <option
@@ -153,16 +226,28 @@ export function TierModelConfigCard({
             </option>
           </select>
           {!config.useCustomModel && selectedPreset && (
-            <p className="text-[11px] text-[#646e87]">{selectedPreset.summary}</p>
+            <p
+              style={{
+                fontSize: '0.72rem',
+                color: 'var(--color-muted-steel, #646e87)',
+                margin: 0,
+              }}
+            >
+              {selectedPreset.summary}
+            </p>
           )}
         </div>
 
         {/* Custom Model ID Input */}
         {config.useCustomModel && (
-          <div className="flex flex-col gap-1.5">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <label
               htmlFor={`${tier}-custom-model-input`}
-              className="text-xs font-medium text-[#c9d3ee]"
+              style={{
+                fontSize: '0.78rem',
+                fontWeight: 500,
+                color: 'var(--color-frost, #c9d3ee)',
+              }}
             >
               Custom Gemini Model ID
             </label>
@@ -173,21 +258,46 @@ export function TierModelConfigCard({
               disabled={isValidating}
               onChange={(e) => onCustomModelChange(tier, e.target.value)}
               placeholder="e.g. gemini-2.5-flash-preview-05-20"
-              className="w-full px-3 py-2 text-sm text-white"
+              style={{
+                width: '100%',
+                padding: '9px 12px',
+                fontSize: '0.82rem',
+                color: '#ffffff',
+              }}
             />
-            <p className="text-[11px] text-[#646e87]">
+            <p
+              style={{
+                fontSize: '0.72rem',
+                color: 'var(--color-muted-steel, #646e87)',
+                margin: 0,
+              }}
+            >
               Must be a valid Google Gemini model identifier starting with{' '}
-              <code className="text-[#98a4f7]">gemini-</code>.
+              <code style={{ color: 'var(--color-periwinkle-glow, #98a4f7)' }}>
+                gemini-
+              </code>
+              .
             </p>
           </div>
         )}
 
         {/* API Key Input */}
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between gap-2">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+            }}
+          >
             <label
               htmlFor={`${tier}-api-key-input`}
-              className="text-xs font-medium text-[#c9d3ee]"
+              style={{
+                fontSize: '0.78rem',
+                fontWeight: 500,
+                color: 'var(--color-frost, #c9d3ee)',
+              }}
             >
               Gemini API Key
             </label>
@@ -196,7 +306,18 @@ export function TierModelConfigCard({
                 type="button"
                 disabled={isValidating}
                 onClick={() => onCopyOtherTierKey(tier)}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#98a4f7] hover:text-white transition-colors cursor-pointer"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  fontSize: '0.72rem',
+                  fontWeight: 500,
+                  color: 'var(--color-periwinkle-glow, #98a4f7)',
+                  background: 'transparent',
+                  border: 'none',
+                  padding: 0,
+                  cursor: 'pointer',
+                }}
               >
                 <Copy size={11} aria-hidden="true" />
                 <span>Use {meta.otherLabel} key</span>
@@ -204,7 +325,7 @@ export function TierModelConfigCard({
             )}
           </div>
 
-          <div className="relative flex items-center">
+          <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
             <input
               id={`${tier}-api-key-input`}
               type={showKey ? 'text' : 'password'}
@@ -219,22 +340,45 @@ export function TierModelConfigCard({
                   : 'AIzaSy...'
               }
               aria-describedby={`${tier}-api-key-help`}
-              className="w-full py-2.5 pl-3 pr-10 text-sm text-white"
+              style={{
+                width: '100%',
+                padding: '9px 38px 9px 12px',
+                fontSize: '0.82rem',
+                color: '#ffffff',
+              }}
             />
             <button
               type="button"
               onClick={() => setShowKey((prev) => !prev)}
               aria-label={showKey ? `Hide ${meta.badge} API key` : `Show ${meta.badge} API key`}
-              className="absolute right-2.5 inline-flex items-center justify-center rounded p-1 text-[#646e87] hover:text-[#c9d3ee] transition-colors cursor-pointer"
+              style={{
+                position: 'absolute',
+                right: 8,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 4,
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--color-muted-steel, #646e87)',
+                cursor: 'pointer',
+              }}
             >
               {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
             </button>
           </div>
 
-          <p id={`${tier}-api-key-help`} className="text-[11px] text-[#646e87]">
+          <p
+            id={`${tier}-api-key-help`}
+            style={{
+              fontSize: '0.72rem',
+              color: 'var(--color-muted-steel, #646e87)',
+              margin: 0,
+            }}
+          >
             {config.apiKeyPreview
-              ? `Last verified key: ${config.apiKeyPreview}. Submit to validate live model communication.`
-              : 'Validated directly with the selected Gemini model on submit.'}
+              ? `Active encrypted key: ${config.apiKeyPreview}. Leave blank to keep it or enter a new key to rotate.`
+              : 'Validated on the server with the selected Gemini model and encrypted at rest.'}
           </p>
         </div>
 
@@ -242,19 +386,29 @@ export function TierModelConfigCard({
         {config.validationStatus === 'verified' && (
           <div
             role="status"
-            className="flex items-start gap-2.5 rounded-[10px] border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200"
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: 10,
+              borderRadius: 10,
+              border: '1px solid rgba(16, 185, 129, 0.3)',
+              background: 'rgba(16, 185, 129, 0.08)',
+              padding: '10px 12px',
+              fontSize: '0.78rem',
+              color: '#86EFAC',
+            }}
           >
             <CheckCircle2
               size={15}
               aria-hidden="true"
-              className="mt-0.5 shrink-0 text-emerald-400"
+              style={{ marginTop: 2, flexShrink: 0, color: '#34D399' }}
             />
-            <div className="flex flex-col gap-0.5">
-              <span className="font-medium text-emerald-100">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <span style={{ fontWeight: 500, color: '#D1FAE5' }}>
                 Verified · {effectiveModelId}
                 {config.latencyMs ? ` (${config.latencyMs} ms)` : ''}
               </span>
-              <span className="text-[11px] text-emerald-200/85">
+              <span style={{ fontSize: '0.72rem', color: '#A7F3D0' }}>
                 {config.validationMessage || 'Model responded successfully.'}
                 {config.modelResponsePreview ? ` · Reply: "${config.modelResponsePreview}"` : ''}
               </span>
@@ -265,16 +419,28 @@ export function TierModelConfigCard({
         {config.validationStatus === 'failed' && config.validationMessage && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-[10px] border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200"
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: 10,
+              borderRadius: 10,
+              border: '1px solid rgba(239, 68, 68, 0.3)',
+              background: 'rgba(239, 68, 68, 0.08)',
+              padding: '10px 12px',
+              fontSize: '0.78rem',
+              color: '#FCA5A5',
+            }}
           >
             <AlertCircle
               size={15}
               aria-hidden="true"
-              className="mt-0.5 shrink-0 text-rose-400"
+              style={{ marginTop: 2, flexShrink: 0, color: '#F87171' }}
             />
-            <div className="flex flex-col gap-0.5">
-              <span className="font-medium text-rose-100">Model Validation Failed</span>
-              <span className="text-[11px] text-rose-200/90">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <span style={{ fontWeight: 500, color: '#FECACA' }}>
+                Model Validation Failed
+              </span>
+              <span style={{ fontSize: '0.72rem', color: '#FCA5A5' }}>
                 {config.validationMessage}
               </span>
             </div>
@@ -283,19 +449,46 @@ export function TierModelConfigCard({
       </div>
 
       {/* Submit Action */}
-      <div className="flex items-center justify-between gap-3 border-t border-[#1f2433] pt-4">
-        <span className="text-[11px] text-[#646e87]">
-          Target: <span className="text-[#c9d3ee]">{meta.badge}</span>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          borderTop: '1px solid var(--color-gunmetal, #1f2433)',
+          paddingTop: 14,
+        }}
+      >
+        <span
+          style={{
+            fontSize: '0.74rem',
+            color: 'var(--color-muted-steel, #646e87)',
+          }}
+        >
+          Target:{' '}
+          <span style={{ color: 'var(--color-frost, #c9d3ee)' }}>
+            {meta.badge}
+          </span>
         </span>
         <button
           type="submit"
           disabled={isValidating}
-          className="inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs font-medium text-white transition-opacity disabled:opacity-60 cursor-pointer"
           style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 8,
+            borderRadius: 9999,
+            border: 'none',
+            padding: '8px 18px',
+            fontSize: '0.8rem',
+            fontWeight: 500,
+            color: '#ffffff',
             background:
               'linear-gradient(353deg, rgb(91, 99, 211) 17.51%, rgb(124, 135, 247) 183.08%)',
             boxShadow:
               'var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)',
+            opacity: isValidating ? 0.6 : 1,
+            cursor: isValidating ? 'not-allowed' : 'pointer',
           }}
         >
           {isValidating ? (

@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
@@ -19,6 +25,9 @@ import {
   X,
 } from "lucide-react";
 import { isAdminUser } from "@/lib/admin";
+import { invalidateClientCache } from "@/lib/client-cache";
+import { PanelLeftIcon } from "./PanelLeftIcon";
+import { useSidebar } from "./SidebarContext";
 
 interface NavItem {
   id: string;
@@ -62,10 +71,74 @@ const MAIN_NAV_ITEMS: NavItem[] = [
 const SETTINGS_NAV_ITEM: NavItem = {
   id: "settings",
   label: "Settings",
-  href: "/dashboard/settings",
+  href: "/settings",
   shortcut: "5",
   icon: <Settings size={16} aria-hidden="true" />,
 };
+
+const DEFAULT_SIDEBAR_PROFILE = {
+  name: "Alex Morgan",
+  email: "dev-user@example.com",
+  currentRole: "Frontend Developer",
+  targetRole: "",
+};
+
+const DEFAULT_SIDEBAR_PROFILE_JSON = JSON.stringify(DEFAULT_SIDEBAR_PROFILE);
+
+const subscribeSidebarStorage = (onStoreChange: () => void) => {
+  window.addEventListener("storage", onStoreChange);
+  return () => window.removeEventListener("storage", onStoreChange);
+};
+
+function readClientSidebarProfileJson(): string {
+  let storedEmail = DEFAULT_SIDEBAR_PROFILE.email;
+  let storedName = DEFAULT_SIDEBAR_PROFILE.name;
+  let currentRole = DEFAULT_SIDEBAR_PROFILE.currentRole;
+  let targetRole = DEFAULT_SIDEBAR_PROFILE.targetRole;
+
+  try {
+    const accountRaw = localStorage.getItem("career_switch_user_profile");
+    if (accountRaw) {
+      const accountParsed = JSON.parse(accountRaw);
+      if (accountParsed && typeof accountParsed === "object") {
+        if (
+          typeof accountParsed.email === "string" &&
+          accountParsed.email.trim()
+        ) {
+          storedEmail = accountParsed.email.trim();
+        }
+        if (
+          typeof accountParsed.name === "string" &&
+          accountParsed.name.trim()
+        ) {
+          storedName = accountParsed.name.trim();
+        }
+      }
+    }
+  } catch {
+    // Fallback to default
+  }
+
+  try {
+    const stored = sessionStorage.getItem("csa_career_profile");
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      if (parsed && typeof parsed === "object") {
+        currentRole = parsed.currentRole || currentRole;
+        targetRole = parsed.targetRole || targetRole;
+      }
+    }
+  } catch {
+    // Fallback to default
+  }
+
+  return JSON.stringify({
+    name: storedName,
+    email: storedEmail,
+    currentRole,
+    targetRole,
+  });
+}
 
 export function AppSidebar() {
   const pathname = usePathname();
@@ -77,63 +150,19 @@ export function AppSidebar() {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
-  // Profile data state with safe lazy client initialization
-  const [userProfile] = useState(() => {
-    if (typeof window !== "undefined") {
-      let storedEmail = "dev-user@example.com";
-      let storedName = "Alex Morgan";
-      try {
-        const accountRaw = localStorage.getItem("career_switch_user_profile");
-        if (accountRaw) {
-          const accountParsed = JSON.parse(accountRaw);
-          if (accountParsed && typeof accountParsed === "object") {
-            if (
-              typeof accountParsed.email === "string" &&
-              accountParsed.email.trim()
-            ) {
-              storedEmail = accountParsed.email.trim();
-            }
-            if (
-              typeof accountParsed.name === "string" &&
-              accountParsed.name.trim()
-            ) {
-              storedName = accountParsed.name.trim();
-            }
-          }
-        }
-      } catch {
-        // Fallback to default
-      }
-      try {
-        const stored = sessionStorage.getItem("csa_career_profile");
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (parsed && typeof parsed === "object") {
-            return {
-              name: storedName,
-              email: storedEmail,
-              currentRole: parsed.currentRole || "Frontend Developer",
-              targetRole: parsed.targetRole || "",
-            };
-          }
-        }
-      } catch {
-        // Fallback to default
-      }
-      return {
-        name: storedName,
-        email: storedEmail,
-        currentRole: "Frontend Developer",
-        targetRole: "",
-      };
+  // Hydration-safe profile snapshot (matches SSR on initial hydration pass, then syncs client storage)
+  const profileJson = useSyncExternalStore(
+    subscribeSidebarStorage,
+    readClientSidebarProfileJson,
+    () => DEFAULT_SIDEBAR_PROFILE_JSON,
+  );
+  const userProfile = useMemo(() => {
+    try {
+      return JSON.parse(profileJson) as typeof DEFAULT_SIDEBAR_PROFILE;
+    } catch {
+      return DEFAULT_SIDEBAR_PROFILE;
     }
-    return {
-      name: "Alex Morgan",
-      email: "dev-user@example.com",
-      currentRole: "Frontend Developer",
-      targetRole: "",
-    };
-  });
+  }, [profileJson]);
 
   const displayName = session?.user?.name || userProfile.name;
   const displayEmail = session?.user?.email || userProfile.email;
@@ -241,8 +270,11 @@ export function AppSidebar() {
         pathname.startsWith("/dashboard/experience")
       );
     }
-    if (href === "/dashboard/settings") {
-      return pathname.startsWith("/dashboard/settings");
+    if (href === "/settings" || href === "/dashboard/settings") {
+      return (
+        pathname.startsWith("/settings") ||
+        pathname.startsWith("/dashboard/settings")
+      );
     }
     return pathname === href;
   };
@@ -546,6 +578,10 @@ export function AppSidebar() {
               return (
                 <Link
                   href={SETTINGS_NAV_ITEM.href}
+                  prefetch={false}
+                  onClick={() => {
+                    if (isMobile) close();
+                  }}
                   onMouseEnter={() => setHoveredId(SETTINGS_NAV_ITEM.id)}
                   onMouseLeave={() => setHoveredId(null)}
                   style={{
@@ -851,7 +887,7 @@ export function AppSidebar() {
                   </Link>
 
                   <Link
-                    href="/dashboard/settings"
+                    href="/settings"
                     onClick={() => setUserMenuOpen(false)}
                     style={{
                       display: "flex",

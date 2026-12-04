@@ -1,31 +1,40 @@
 'use client';
 
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
-import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { RefreshCw, Settings as SettingsIcon, ShieldCheck } from 'lucide-react';
 import { InternalPageLayout } from '@/features/navigation/InternalPageLayout';
 import { ADMIN_EMAIL, isAdminUser, type UserTier } from '@/lib/admin';
 import { AdminAccessGate } from './AdminAccessGate';
 import { TierModelConfigCard } from './TierModelConfigCard';
 import { UserTiersOverview } from './UserTiersOverview';
 import {
-  maskApiKey,
-  validateGeminiModelConnection,
-  type GeminiValidationInput,
-  type GeminiValidationResult,
+  fetchAdminAiSettings,
+  saveAdminAiTierConfig,
+  type BackendSanitizedAiTierConfig,
+} from './ai-settings.service';
+import type {
+  GeminiValidationInput,
+  GeminiValidationResult,
 } from './gemini-validator';
+import { maskApiKey } from './gemini-validator';
 import {
   CUSTOM_MODEL_VALUE,
   DEFAULT_TIER_CONFIGS,
+  GEMINI_MODEL_OPTIONS,
   getEffectiveModelId,
   loadTierConfigsFromStorage,
   saveTierConfigsToStorage,
+  type TierModelConfig,
   type TierModelConfigMap,
 } from './types';
 
 interface SettingsPageProps {
   validateModelFn?: (input: GeminiValidationInput) => Promise<GeminiValidationResult>;
+  fetchConfigsFn?: () => Promise<Record<UserTier, BackendSanitizedAiTierConfig>>;
+  saveConfigFn?: (
+    tier: UserTier,
+    payload: { modelId: string; apiKey?: string },
+  ) => Promise<BackendSanitizedAiTierConfig>;
 }
 
 const subscribeStorage = (onStoreChange: () => void) => {
@@ -48,8 +57,33 @@ function readFallbackUserEmail(): string {
   return 'dev-user@example.com';
 }
 
+function mapBackendConfigToUi(
+  remote: BackendSanitizedAiTierConfig,
+): TierModelConfig {
+  const isPreset = GEMINI_MODEL_OPTIONS.some((m) => m.id === remote.modelId);
+  return {
+    tier: remote.tier,
+    provider: 'gemini',
+    modelId: isPreset ? remote.modelId : DEFAULT_TIER_CONFIGS[remote.tier].modelId,
+    useCustomModel: !isPreset,
+    customModelId: isPreset ? '' : remote.modelId,
+    apiKeyPreview: remote.apiKeyPreview,
+    validationStatus: remote.isConfigured ? 'verified' : 'unconfigured',
+    validationMessage: remote.isConfigured
+      ? `Live communication verified for ${
+          remote.tier === 'free' ? 'Free Users' : 'Premium Users'
+        }.`
+      : null,
+    validatedAt: remote.validatedAt,
+    latencyMs: remote.latencyMs,
+    modelResponsePreview: remote.modelResponsePreview ?? null,
+  };
+}
+
 export function SettingsPage({
-  validateModelFn = validateGeminiModelConnection,
+  validateModelFn,
+  fetchConfigsFn = fetchAdminAiSettings,
+  saveConfigFn = saveAdminAiTierConfig,
 }: SettingsPageProps) {
   const { data: session } = useSession();
   const fallbackEmail = useSyncExternalStore(
@@ -75,15 +109,39 @@ export function SettingsPage({
 
   useEffect(() => {
     let active = true;
+    async function loadSettings() {
+      const cached = loadTierConfigsFromStorage();
+      if (active) {
+        setConfigs(cached);
+      }
+
+      if (!isAdmin) return;
+
+      try {
+        const remote = await fetchConfigsFn();
+        if (!active || !remote) return;
+        const merged: TierModelConfigMap = {
+          free: remote.free ? mapBackendConfigToUi(remote.free) : cached.free,
+          premium: remote.premium
+            ? mapBackendConfigToUi(remote.premium)
+            : cached.premium,
+        };
+        setConfigs(merged);
+        saveTierConfigsToStorage(merged);
+      } catch {
+        // Retain local cached state when backend API is unavailable
+      }
+    }
+
     const timer = setTimeout(() => {
-      if (!active) return;
-      setConfigs(loadTierConfigsFromStorage());
+      void loadSettings();
     }, 0);
+
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, []);
+  }, [fetchConfigsFn, isAdmin]);
 
   const updateConfigs = (
     updater: (prev: TierModelConfigMap) => TierModelConfigMap,
@@ -128,8 +186,14 @@ export function SettingsPage({
       ...prev,
       [tier]: {
         ...prev[tier],
-        validationStatus: prev[tier].validationStatus === 'failed' ? 'idle' : prev[tier].validationStatus,
-        validationMessage: prev[tier].validationStatus === 'failed' ? null : prev[tier].validationMessage,
+        validationStatus:
+          prev[tier].validationStatus === 'failed'
+            ? 'idle'
+            : prev[tier].validationStatus,
+        validationMessage:
+          prev[tier].validationStatus === 'failed'
+            ? null
+            : prev[tier].validationMessage,
       },
     }));
   };
@@ -155,92 +219,82 @@ export function SettingsPage({
       },
     }));
 
-    const result = await validateModelFn({
-      modelId: effectiveModelId,
-      apiKey: rawApiKey,
-    });
+    if (validateModelFn) {
+      const result = await validateModelFn({
+        modelId: effectiveModelId,
+        apiKey: rawApiKey,
+      });
 
-    if (result.ok) {
+      if (result.ok) {
+        updateConfigs((prev) => ({
+          ...prev,
+          [tier]: {
+            ...prev[tier],
+            apiKeyPreview: maskApiKey(rawApiKey),
+            validationStatus: 'verified',
+            validationMessage: `Live communication verified for ${
+              tier === 'free' ? 'Free Users' : 'Premium Users'
+            }.`,
+            validatedAt: result.validatedAt || new Date().toISOString(),
+            latencyMs: result.latencyMs ?? null,
+            modelResponsePreview: result.replyPreview ?? null,
+          },
+        }));
+      } else {
+        updateConfigs((prev) => ({
+          ...prev,
+          [tier]: {
+            ...prev[tier],
+            validationStatus: 'failed',
+            validationMessage:
+              result.error || 'Failed to validate Gemini model communication.',
+            latencyMs: result.latencyMs ?? null,
+            modelResponsePreview: null,
+          },
+        }));
+      }
+      return;
+    }
+
+    try {
+      const saved = await saveConfigFn(tier, {
+        modelId: effectiveModelId,
+        apiKey: rawApiKey || undefined,
+      });
+      setApiKeys((prev) => ({ ...prev, [tier]: '' }));
       updateConfigs((prev) => ({
         ...prev,
-        [tier]: {
-          ...prev[tier],
-          apiKeyPreview: maskApiKey(rawApiKey),
-          validationStatus: 'verified',
-          validationMessage: `Live communication verified for ${
-            tier === 'free' ? 'Free Users' : 'Premium Users'
-          }.`,
-          validatedAt: result.validatedAt || new Date().toISOString(),
-          latencyMs: result.latencyMs ?? null,
-          modelResponsePreview: result.replyPreview ?? null,
-        },
+        [tier]: mapBackendConfigToUi(saved),
       }));
-    } else {
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Failed to validate Gemini model communication.';
       updateConfigs((prev) => ({
         ...prev,
         [tier]: {
           ...prev[tier],
           validationStatus: 'failed',
-          validationMessage:
-            result.error || 'Failed to validate Gemini model communication.',
-          latencyMs: result.latencyMs ?? null,
+          validationMessage: message,
           modelResponsePreview: null,
         },
       }));
     }
   };
 
-  const handleResetDefaults = () => {
-    setApiKeys({ free: '', premium: '' });
-    const reset = structuredClone(DEFAULT_TIER_CONFIGS);
-    setConfigs(reset);
-    saveTierConfigsToStorage(reset);
-  };
-
-  const headerActions = (
-    <div className="flex items-center gap-2.5 flex-wrap">
-      {isAdmin && (
-        <button
-          type="button"
-          onClick={handleResetDefaults}
-          className="inline-flex items-center gap-1.5 rounded-full border border-[#1f2433] px-3.5 py-1.5 text-xs font-medium text-[#c9d3ee] hover:border-[#939db8] hover:text-white transition-colors cursor-pointer"
-        >
-          <RefreshCw size={12} aria-hidden="true" />
-          <span>Reset Defaults</span>
-        </button>
-      )}
-      <Link
-        href="/"
-        className="inline-flex items-center rounded-full border border-[#1f2433] px-3.5 py-1.5 text-xs font-medium text-[#c9d3ee] hover:border-[#939db8] hover:text-white transition-colors"
-      >
-        ← Return to Dashboard
-      </Link>
-    </div>
-  );
-
   return (
     <InternalPageLayout
-      showHeader
       current="settings"
-      badge={isAdmin ? 'Admin Console' : 'Settings'}
-      badgeIcon={
-        isAdmin ? (
-          <ShieldCheck size={12} aria-hidden="true" />
-        ) : (
-          <SettingsIcon size={12} aria-hidden="true" />
-        )
-      }
-      badgeSecondaryText={
-        isAdmin ? 'Gemini Tier Routing · UI Preview' : 'Workspace Account'
-      }
       title="Settings"
-      description={
-        isAdmin
-          ? 'Integrate Google Gemini models with API keys and assign separate models for Free and Premium users.'
-          : 'View your account plan and workspace configuration status.'
-      }
-      actions={headerActions}
-      maxWidth={1200}
+      maxWidth="100%"
+      contentStyle={{
+        padding: '16px clamp(12px, 2.5vw, 20px) 48px clamp(12px, 2.5vw, 20px)',
+        width: '100%',
+        maxWidth: '100%',
+        boxSizing: 'border-box',
+        gap: 16,
+      }}
     >
       {!isAdmin ? (
         <AdminAccessGate
@@ -249,52 +303,36 @@ export function SettingsPage({
           userTier={userTier}
         />
       ) : (
-        <div className="flex flex-col gap-6">
+        <div className="w-full flex flex-col gap-4">
           <UserTiersOverview configs={configs} adminEmail={currentEmail} />
 
           <section
-            aria-labelledby="tier-model-config-heading"
-            className="flex flex-col gap-3"
+            aria-label="Model and API key configuration by user tier"
+            className="w-full grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch"
           >
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div>
-                <h2
-                  id="tier-model-config-heading"
-                  className="text-base font-medium text-white tracking-tight"
-                >
-                  Model &amp; API Key Configuration by User Tier
-                </h2>
-                <p className="text-xs text-[#646e87]">
-                  Each tier validates live Gemini model communication upon submission.
-                </p>
-              </div>
-            </div>
+            <TierModelConfigCard
+              tier="free"
+              config={configs.free}
+              apiKeyValue={apiKeys.free}
+              hasOtherTierKey={apiKeys.premium.trim().length > 0}
+              onApiKeyChange={handleApiKeyChange}
+              onCopyOtherTierKey={handleCopyOtherTierKey}
+              onModelSelect={handleModelSelect}
+              onCustomModelChange={handleCustomModelChange}
+              onSubmitValidate={handleSubmitValidate}
+            />
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              <TierModelConfigCard
-                tier="free"
-                config={configs.free}
-                apiKeyValue={apiKeys.free}
-                hasOtherTierKey={apiKeys.premium.trim().length > 0}
-                onApiKeyChange={handleApiKeyChange}
-                onCopyOtherTierKey={handleCopyOtherTierKey}
-                onModelSelect={handleModelSelect}
-                onCustomModelChange={handleCustomModelChange}
-                onSubmitValidate={handleSubmitValidate}
-              />
-
-              <TierModelConfigCard
-                tier="premium"
-                config={configs.premium}
-                apiKeyValue={apiKeys.premium}
-                hasOtherTierKey={apiKeys.free.trim().length > 0}
-                onApiKeyChange={handleApiKeyChange}
-                onCopyOtherTierKey={handleCopyOtherTierKey}
-                onModelSelect={handleModelSelect}
-                onCustomModelChange={handleCustomModelChange}
-                onSubmitValidate={handleSubmitValidate}
-              />
-            </div>
+            <TierModelConfigCard
+              tier="premium"
+              config={configs.premium}
+              apiKeyValue={apiKeys.premium}
+              hasOtherTierKey={apiKeys.free.trim().length > 0}
+              onApiKeyChange={handleApiKeyChange}
+              onCopyOtherTierKey={handleCopyOtherTierKey}
+              onModelSelect={handleModelSelect}
+              onCustomModelChange={handleCustomModelChange}
+              onSubmitValidate={handleSubmitValidate}
+            />
           </section>
         </div>
       )}

@@ -43,7 +43,7 @@ describe("AppSidebar", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Settings/i })).toHaveAttribute(
       "href",
-      "/dashboard/settings",
+      "/settings",
     );
 
     // Verify shortcuts
@@ -168,11 +168,11 @@ describe("AppSidebar", () => {
 
     // Press '4' to go to Edit Experience (/experience)
     fireEvent.keyDown(window, { key: "4" });
-    expect(mockPush).toHaveBeenCalledWith("/dashboard/experience");
+    expect(mockPush).toHaveBeenCalledWith("/experience");
 
-    // Press '5' to go to Settings (/dashboard/settings)
+    // Press '5' to go to Settings (/settings)
     fireEvent.keyDown(window, { key: "5" });
-    expect(mockPush).toHaveBeenCalledWith("/dashboard/settings");
+    expect(mockPush).toHaveBeenCalledWith("/settings");
   });
 
   it("displays Admin badge and Administration section for neerajramachandran30@gmail.com", () => {

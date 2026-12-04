@@ -217,4 +217,36 @@ describe('EditExperiencePage', () => {
     expect(stored.currentRole).toBe('AI Systems Architect');
     expect(stored.workExperience[0].company).toBe('Deep AI Labs');
   });
+
+  it('shows error state without fake fallback sample when database profile fetch fails', async () => {
+    global.fetch = vi.fn().mockRejectedValue(new Error('Database connection refused'));
+
+    render(<EditExperiencePage />);
+
+    expect(
+      await screen.findByText('Unable to Load Profile Data'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Database connection refused/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('Software Engineer')).not.toBeInTheDocument();
+    expect(screen.queryByText('TypeScript')).not.toBeInTheDocument();
+  });
+
+  it('shows empty onboarding state without fake fallback sample when profile is not found (404)', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 404,
+      statusText: 'Not Found',
+      json: async () => ({ message: 'Career profile not found' }),
+    } as Response);
+
+    render(<EditExperiencePage />);
+
+    expect(
+      await screen.findByText('No Career Profile Found Yet'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Start Onboarding/i })).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('Software Engineer')).not.toBeInTheDocument();
+  });
 });

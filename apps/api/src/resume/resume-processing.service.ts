@@ -6,7 +6,10 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { AiQuotaService } from '../ai-settings/ai-quota.service.js';
+import { AiSettingsService } from '../ai-settings/ai-settings.service.js';
 import type { CurrentUser } from '../common/auth/current-user.interface.js';
 import {
   OBJECT_STORAGE_PORT,
@@ -43,6 +46,8 @@ export class ResumeProcessingService {
     private readonly careerDataExtractor: CareerDataExtractor,
     private readonly pdfExtractor: PdfExtractor,
     private readonly docxExtractor: DocxExtractor,
+    @Optional() private readonly aiSettingsService?: AiSettingsService,
+    @Optional() private readonly aiQuotaService?: AiQuotaService,
   ) {
     this.extractors = [this.pdfExtractor, this.docxExtractor];
   }
@@ -97,7 +102,12 @@ export class ResumeProcessingService {
       );
     }
 
-    // 5. Concurrency lock: atomically transition state to PROCESSING
+    // 5. Enforce Free-tier extraction quota before acquiring processing lock
+    const reservation = this.aiQuotaService
+      ? await this.aiQuotaService.reserveResumeExtraction(user.id)
+      : { reserved: false, tier: 'FREE' as const, role: 'USER' as const };
+
+    // 6. Concurrency lock: atomically transition state to PROCESSING
     // Allows recovery if record was stuck in PROCESSING beyond timeout
     const staleThreshold = new Date(Date.now() - PROCESSING_LOCK_TIMEOUT_MS);
     const transition = await this.prisma.resume.updateMany({
@@ -116,6 +126,9 @@ export class ResumeProcessingService {
     });
 
     if (transition.count === 0) {
+      if (reservation.reserved) {
+        await this.aiQuotaService?.refundResumeExtraction(user.id);
+      }
       const current = await this.prisma.resume.findUnique({
         where: { id: resumeId },
       });
@@ -136,7 +149,8 @@ export class ResumeProcessingService {
       `Starting processing pipeline for resume "${resumeId}" (user: "${user.id}")`,
     );
 
-    // 6. Common failure boundary: wraps all processing operations
+    let quotaCommitted = false;
+    // 7. Common failure boundary: wraps all processing operations
     try {
       // 6A. Download file from private object storage via abstraction
       let buffer: Buffer | null;
@@ -175,16 +189,28 @@ export class ResumeProcessingService {
         );
       }
 
-      // 6D. Extract structured career data via provider boundary
+      // 6D. Extract structured career data via tier-configured provider boundary
       const effectivePrompt = userPrompt || resume.userPrompt || undefined;
+      const runtimeConfig = this.aiSettingsService
+        ? await this.aiSettingsService.resolveRuntimeConfigForUser(user.id)
+        : undefined;
       let structuredData: ExtractedCareerData;
       try {
-        structuredData = effectivePrompt
+        structuredData = runtimeConfig
           ? await this.careerDataExtractor.extract(
               extractedText,
               effectivePrompt,
+              {
+                apiKey: runtimeConfig.apiKey,
+                modelId: runtimeConfig.modelId,
+              },
             )
-          : await this.careerDataExtractor.extract(extractedText);
+          : effectivePrompt
+            ? await this.careerDataExtractor.extract(
+                extractedText,
+                effectivePrompt,
+              )
+            : await this.careerDataExtractor.extract(extractedText);
       } catch (extractErr: unknown) {
         this.logger.error(
           `Structured career extraction failed unexpectedly: ${(extractErr as Error)?.message}`,
@@ -193,6 +219,27 @@ export class ResumeProcessingService {
         throw new BadRequestException(
           "We couldn't extract readable career information from this document. Please upload another PDF or DOCX file or enter your details manually.",
         );
+      }
+
+      if (structuredData.extractionMethod === 'ai') {
+        quotaCommitted = true;
+        await this.aiQuotaService?.recordUsageEvent({
+          userId: user.id,
+          action: 'RESUME_EXTRACTION',
+          tier: reservation.tier,
+          modelId: runtimeConfig?.modelId || 'gemini-default',
+          status: 'SUCCEEDED',
+        });
+      } else if (reservation.reserved) {
+        await this.aiQuotaService?.refundResumeExtraction(user.id);
+        quotaCommitted = true;
+        await this.aiQuotaService?.recordUsageEvent({
+          userId: user.id,
+          action: 'RESUME_EXTRACTION',
+          tier: reservation.tier,
+          modelId: runtimeConfig?.modelId || 'deterministic-fallback',
+          status: 'REFUNDED',
+        });
       }
 
       // If the extractor produced no role, no experience, and no skills, represent as partial extraction with a warning
@@ -276,6 +323,9 @@ export class ResumeProcessingService {
 
       return this.formatResponse(updated);
     } catch (err: unknown) {
+      if (reservation.reserved && !quotaCommitted) {
+        await this.aiQuotaService?.refundResumeExtraction(user.id);
+      }
       // Ensure we do not overwrite a successful result if processing already completed
       const latest = await this.prisma.resume
         .findUnique({ where: { id: resumeId } })
@@ -334,7 +384,32 @@ export class ResumeProcessingService {
 
     const trimmed = prompt.trim();
     this.logger.debug(`Analyzing career prompt for user "${user.id}"`);
-    const structuredData = await this.careerDataExtractor.extract('', trimmed);
+    const reservation = this.aiQuotaService
+      ? await this.aiQuotaService.reserveResumeExtraction(user.id)
+      : { reserved: false, tier: 'FREE' as const, role: 'USER' as const };
+
+    const runtimeConfig = this.aiSettingsService
+      ? await this.aiSettingsService.resolveRuntimeConfigForUser(user.id)
+      : undefined;
+
+    let structuredData: ExtractedCareerData;
+    try {
+      structuredData = runtimeConfig
+        ? await this.careerDataExtractor.extract('', trimmed, {
+            apiKey: runtimeConfig.apiKey,
+            modelId: runtimeConfig.modelId,
+          })
+        : await this.careerDataExtractor.extract('', trimmed);
+
+      if (structuredData.extractionMethod !== 'ai' && reservation.reserved) {
+        await this.aiQuotaService?.refundResumeExtraction(user.id);
+      }
+    } catch (err) {
+      if (reservation.reserved) {
+        await this.aiQuotaService?.refundResumeExtraction(user.id);
+      }
+      throw err;
+    }
 
     await this.prisma.careerProfile
       .upsert({

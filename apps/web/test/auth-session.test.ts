@@ -230,7 +230,8 @@ describe('NextAuth JWT Session Management & Security', () => {
         pathname.startsWith('/onboarding') ||
         pathname.startsWith('/explore') ||
         pathname.startsWith('/track') ||
-        pathname.startsWith('/experience')
+        pathname.startsWith('/experience') ||
+        pathname.startsWith('/settings')
       );
     };
 
@@ -239,6 +240,7 @@ describe('NextAuth JWT Session Management & Security', () => {
       expect(isProtected('/explore')).toBe(true);
       expect(isProtected('/track')).toBe(true);
       expect(isProtected('/experience')).toBe(true);
+      expect(isProtected('/settings')).toBe(true);
     });
 
     it('allows root and public routes through proxy for dynamic or public handling', () => {
