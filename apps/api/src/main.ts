@@ -1,6 +1,7 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
+import { createCorsOriginValidator } from './common/config/cors.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -15,7 +16,8 @@ async function bootstrap() {
     }),
   );
   app.enableCors({
-    origin: process.env.WEB_ORIGIN ?? 'http://localhost:3000',
+    origin: createCorsOriginValidator(process.env.WEB_ORIGIN),
+    credentials: true,
   });
   await app.listen(process.env.PORT ?? 3001);
 }

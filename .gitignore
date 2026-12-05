@@ -46,3 +46,14 @@ Thumbs.db
 .unlighthouse
 # Graphify
 graphify-out/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+backend.hcl
+crash.log
+override.tf
+override.tf.json

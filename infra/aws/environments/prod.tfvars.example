@@ -1,0 +1,38 @@
+project_name = "career-switch-assistant"
+environment  = "prod"
+aws_region   = "us-east-1"
+
+# Recommended for production: runs ECS tasks in private subnets behind a NAT Gateway
+use_nat_gateway = true
+
+db_instance_class        = "db.t4g.micro"
+db_allocated_storage     = 20
+db_max_allocated_storage = 100
+db_name                  = "career_switch_assistant"
+db_username              = "csa_admin"
+db_backup_retention_days = 7
+db_deletion_protection   = true
+
+# Frontend origins allowed by API CORS and S3 presigned upload CORS
+# Update with your Vercel URL once created (e.g. "https://carrier-switch-assistant.vercel.app")
+web_origins = [
+  "https://your-app.vercel.app"
+]
+
+# Free HTTPS via CloudFront (https://*.cloudfront.net) — no custom domain or ACM cert required.
+# When you later add a custom API domain, provide acm_certificate_arn and optionally set use_cloudfront_https = false.
+use_cloudfront_https = true
+acm_certificate_arn  = ""
+
+# Set to 0 for initial terraform apply before pushing the first ECR image and secret values,
+# then set to 1 once ECR image + Secrets Manager + migration are ready.
+ecs_desired_count   = 0
+container_image_tag = "v0.1.0"
+
+enable_waf               = true
+monthly_budget_limit_usd = 50
+budget_alert_emails      = ["ops@example.com"]
+
+# Optional: bind GitHub Actions OIDC deploy role to this repo
+github_repository           = "neerajram30/carrier-switch-assistant"
+create_github_oidc_provider = true

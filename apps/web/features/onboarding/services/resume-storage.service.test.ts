@@ -167,6 +167,95 @@ describe('uploadResumeDirectly Service', () => {
       'Object does not exist in storage',
     );
   });
+
+  it('completes the 3-step direct upload flow via presigned-put for S3 storage', async () => {
+    const mockFile = new File(['content'], 'my-resume.pdf', {
+      type: 'application/pdf',
+    });
+
+    const mockFetch = vi
+      .fn()
+      // Step 1: upload-intent response with presigned-put
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          resumeId: 'res-s3-1',
+          clientToken: '',
+          storageKey: 'users/u1/resumes/res-s3-1/original.pdf',
+          uploadStrategy: 'presigned-put',
+          uploadUrl: 'https://csa-resumes.s3.us-east-1.amazonaws.com/presigned',
+          uploadMethod: 'PUT',
+          uploadHeaders: { 'Content-Type': 'application/pdf' },
+        }),
+      })
+      // Step 2: direct PUT to S3 presigned URL
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+      })
+      // Step 3: complete verification call
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          id: 'res-s3-1',
+          status: 'UPLOADED',
+          storageKey: 'users/u1/resumes/res-s3-1/original.pdf',
+        }),
+      });
+
+    global.fetch = mockFetch;
+
+    const result = await uploadResumeDirectly(
+      mockFile,
+      'http://localhost:3001',
+      'dev-user-123',
+    );
+
+    expect(vercelBlobClient.put).not.toHaveBeenCalled();
+    expect(mockFetch).toHaveBeenNthCalledWith(
+      2,
+      'https://csa-resumes.s3.us-east-1.amazonaws.com/presigned',
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/pdf' },
+        body: mockFile,
+      },
+    );
+    expect(result).toEqual({
+      resumeId: 'res-s3-1',
+      storageKey: 'users/u1/resumes/res-s3-1/original.pdf',
+      status: 'UPLOADED',
+      blobUrl: undefined,
+    });
+  });
+
+  it('throws informative error when S3 presigned PUT upload fails', async () => {
+    const mockFile = new File(['content'], 'my-resume.pdf', {
+      type: 'application/pdf',
+    });
+
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          resumeId: 'res-s3-2',
+          clientToken: '',
+          storageKey: 'users/u1/resumes/res-s3-2/original.pdf',
+          uploadStrategy: 'presigned-put',
+          uploadUrl: 'https://csa-resumes.s3.us-east-1.amazonaws.com/presigned',
+          uploadMethod: 'PUT',
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 403,
+      });
+
+    await expect(uploadResumeDirectly(mockFile)).rejects.toThrow(
+      /Direct upload failed with HTTP 403/i,
+    );
+  });
 });
 
 describe('processResume Service', () => {

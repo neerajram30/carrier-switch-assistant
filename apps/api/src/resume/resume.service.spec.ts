@@ -94,6 +94,7 @@ describe('ResumeService', () => {
         pathname: result.storageKey,
         contentType: 'application/pdf',
         maximumSizeInBytes: 5 * 1024 * 1024,
+        contentLength: 183421,
         access: 'private',
       });
     });
@@ -425,6 +426,7 @@ describe('ResumeService', () => {
         service.completeUpload(mockUser, resumeId),
       ).rejects.toThrow(/does not match expected file size/i);
 
+      expect(mockStorage.delete).toHaveBeenCalledWith(canonicalStorageKey);
       expect(mockPrisma.resume.update).not.toHaveBeenCalled();
     });
 
@@ -450,6 +452,7 @@ describe('ResumeService', () => {
         service.completeUpload(mockUser, resumeId),
       ).rejects.toThrow(/does not match expected content type/i);
 
+      expect(mockStorage.delete).toHaveBeenCalledWith(canonicalStorageKey);
       expect(mockPrisma.resume.update).not.toHaveBeenCalled();
     });
 

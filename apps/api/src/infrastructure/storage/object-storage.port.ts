@@ -1,5 +1,8 @@
 export const OBJECT_STORAGE_PORT = Symbol('OBJECT_STORAGE_PORT');
 
+export type StorageProvider = 'vercel-blob' | 's3';
+export type UploadStrategy = 'vercel-blob' | 'presigned-put';
+
 export type UploadFileBody =
   | string
   | Buffer
@@ -23,11 +26,16 @@ export interface GenerateUploadTokenOptions {
   pathname: string;
   contentType: string;
   maximumSizeInBytes: number;
+  contentLength?: number;
   access?: 'private' | 'public';
 }
 
 export interface UploadTokenResult {
   clientToken: string;
+  uploadStrategy?: UploadStrategy;
+  uploadUrl?: string;
+  uploadMethod?: 'PUT';
+  uploadHeaders?: Record<string, string>;
 }
 
 export interface StorageMetadata {

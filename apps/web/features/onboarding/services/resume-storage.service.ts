@@ -71,16 +71,40 @@ export async function uploadResumeDirectly(
     );
   }
 
-  const { resumeId, clientToken, storageKey } = await intentResponse.json();
+  const {
+    resumeId,
+    clientToken,
+    storageKey,
+    uploadStrategy,
+    uploadUrl,
+    uploadMethod,
+    uploadHeaders,
+  } = await intentResponse.json();
 
-  // Step 2: Perform direct client upload to Vercel Blob with private access
-  let blobResult;
+  // Step 2: Perform direct client upload to configured storage provider
+  let blobResult: { url?: string } | undefined;
   try {
-    blobResult = await put(storageKey, file, {
-      access: 'private',
-      token: clientToken,
-      contentType,
-    });
+    if ((uploadStrategy ?? 'vercel-blob') === 'presigned-put') {
+      if (!uploadUrl) {
+        throw new Error('Missing presigned upload URL from server');
+      }
+      const uploadResponse = await fetch(uploadUrl, {
+        method: uploadMethod || 'PUT',
+        headers: uploadHeaders ?? { 'Content-Type': contentType },
+        body: file,
+      });
+      if (!uploadResponse.ok) {
+        throw new Error(
+          `Direct upload failed with HTTP ${uploadResponse.status}`,
+        );
+      }
+    } else {
+      blobResult = await put(storageKey, file, {
+        access: 'private',
+        token: clientToken,
+        contentType,
+      });
+    }
   } catch (error) {
     throw new Error(
       `Failed to upload resume to storage: ${(error as Error).message}`,

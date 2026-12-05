@@ -12,6 +12,7 @@ import type { CurrentUser } from '../common/auth/current-user.interface.js';
 import {
   OBJECT_STORAGE_PORT,
   type ObjectStoragePort,
+  type UploadStrategy,
 } from '../infrastructure/storage/object-storage.port.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CompleteResumeUploadDto } from './dto/complete-upload.dto.js';
@@ -33,6 +34,10 @@ export interface UploadIntentResponse {
   resumeId: string;
   storageKey: string;
   clientToken: string;
+  uploadStrategy: UploadStrategy;
+  uploadUrl?: string;
+  uploadMethod?: 'PUT';
+  uploadHeaders?: Record<string, string>;
   status: string;
 }
 
@@ -97,15 +102,17 @@ export class ResumeService {
       },
     });
 
-    let clientToken: string;
+    let tokenResult: Awaited<
+      ReturnType<ObjectStoragePort['generateUploadToken']>
+    >;
     try {
-      const tokenResult = await this.storage.generateUploadToken({
+      tokenResult = await this.storage.generateUploadToken({
         pathname: storageKey,
         contentType: dto.contentType.trim(),
         maximumSizeInBytes: MAX_FILE_SIZE_BYTES,
+        contentLength: dto.fileSize,
         access: 'private',
       });
-      clientToken = tokenResult.clientToken;
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.error(
@@ -128,7 +135,15 @@ export class ResumeService {
     return {
       resumeId: resume.id,
       storageKey: resume.storageKey,
-      clientToken,
+      clientToken: tokenResult.clientToken,
+      uploadStrategy: tokenResult.uploadStrategy ?? 'vercel-blob',
+      ...(tokenResult.uploadUrl ? { uploadUrl: tokenResult.uploadUrl } : {}),
+      ...(tokenResult.uploadMethod
+        ? { uploadMethod: tokenResult.uploadMethod }
+        : {}),
+      ...(tokenResult.uploadHeaders
+        ? { uploadHeaders: tokenResult.uploadHeaders }
+        : {}),
       status: resume.status,
     };
   }
@@ -187,6 +202,7 @@ export class ResumeService {
 
     // Verify stored object's reported size matches the recorded intent metadata
     if (metadata.size !== resume.fileSize) {
+      await this.cleanupInvalidObject(resume.storageKey);
       throw new BadRequestException(
         `Stored object size (${metadata.size} bytes) does not match expected file size (${resume.fileSize} bytes).`,
       );
@@ -194,6 +210,7 @@ export class ResumeService {
 
     // Verify stored object's content type matches the recorded intent metadata
     if (metadata.contentType !== resume.contentType) {
+      await this.cleanupInvalidObject(resume.storageKey);
       throw new BadRequestException(
         `Stored object content type "${metadata.contentType}" does not match expected content type "${resume.contentType}".`,
       );
@@ -221,6 +238,17 @@ export class ResumeService {
       createdAt: updated.createdAt,
       updatedAt: updated.updatedAt,
     };
+  }
+
+  private async cleanupInvalidObject(storageKey: string): Promise<void> {
+    try {
+      await Promise.resolve(this.storage.delete(storageKey));
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `Failed to delete invalid uploaded object "${storageKey}": ${message}`,
+      );
+    }
   }
 
   private validateFileMetadata(dto: CreateUploadIntentDto): void {

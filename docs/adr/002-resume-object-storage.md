@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted (Extended by [ADR 005](005-hybrid-vercel-aws-deployment-and-s3-storage.md) with `S3StorageAdapter` for production and environment-based provider selection)
 
 ## Context
 

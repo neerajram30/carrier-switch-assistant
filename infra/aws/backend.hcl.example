@@ -1,0 +1,9 @@
+# Copy to backend.hcl (gitignored) and initialize with:
+#   terraform init -backend-config=backend.hcl
+
+bucket         = "career-switch-assistant-tfstate-<account-id>"
+key            = "prod/terraform.tfstate"
+region         = "us-east-1"
+encrypt        = true
+dynamodb_table = "career-switch-assistant-tfstate-locks"
+# Note: Terraform >= 1.10 also supports native S3 locking via: use_lockfile = true
