@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSession } from "next-auth/react";
 import { InternalPageLayout } from "@/features/navigation/InternalPageLayout";
 import { getPrimaryAdminEmail, isAdminUser, type UserTier } from "@/lib/admin";
@@ -113,12 +113,13 @@ export function SettingsPage({
     free: "",
     premium: "",
   });
+  const hasUserModifiedRef = useRef(false);
 
   useEffect(() => {
     let active = true;
     async function loadSettings() {
       const cached = loadTierConfigsFromStorage();
-      if (active) {
+      if (active && !hasUserModifiedRef.current) {
         setConfigs(cached);
       }
 
@@ -126,7 +127,7 @@ export function SettingsPage({
 
       try {
         const remote = await fetchConfigsFn();
-        if (!active || !remote) return;
+        if (!active || !remote || hasUserModifiedRef.current) return;
         const merged: TierModelConfigMap = {
           free: remote.free ? mapBackendConfigToUi(remote.free) : cached.free,
           premium: remote.premium
@@ -153,6 +154,7 @@ export function SettingsPage({
   const updateConfigs = (
     updater: (prev: TierModelConfigMap) => TierModelConfigMap,
   ) => {
+    hasUserModifiedRef.current = true;
     setConfigs((prev) => {
       const next = updater(prev);
       saveTierConfigsToStorage(next);
@@ -188,6 +190,7 @@ export function SettingsPage({
   };
 
   const handleApiKeyChange = (tier: UserTier, value: string) => {
+    hasUserModifiedRef.current = true;
     setApiKeys((prev) => ({ ...prev, [tier]: value }));
     setConfigs((prev) => ({
       ...prev,
@@ -213,6 +216,7 @@ export function SettingsPage({
   };
 
   const handleSubmitValidate = async (tier: UserTier) => {
+    hasUserModifiedRef.current = true;
     const targetConfig = configs[tier];
     const effectiveModelId = getEffectiveModelId(targetConfig);
     const rawApiKey = apiKeys[tier];

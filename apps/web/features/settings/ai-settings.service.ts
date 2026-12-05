@@ -15,10 +15,18 @@ export interface BackendSanitizedAiTierConfig {
 export async function fetchAdminAiSettings(
   apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001',
 ): Promise<Record<UserTier, BackendSanitizedAiTierConfig>> {
-  const response = await fetch(`${apiUrl}/api/v1/admin/ai-settings`, {
-    method: 'GET',
-    headers: getAuthHeaders(),
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 5000);
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}/api/v1/admin/ai-settings`, {
+      method: 'GET',
+      headers: getAuthHeaders(),
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timeoutId);
+  }
 
   if (!response.ok) {
     const err = await response.json().catch(() => ({}));

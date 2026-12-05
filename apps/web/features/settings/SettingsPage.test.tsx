@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSession } from "next-auth/react";
 import { SettingsPage } from "./SettingsPage";
 import { SETTINGS_STORAGE_KEY } from "./types";
@@ -27,11 +27,20 @@ function mockAdminSession() {
 }
 
 describe("SettingsPage", () => {
+  const originalFetch = global.fetch;
+
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
     delete process.env.NEXT_PUBLIC_ADMIN_EMAIL;
     delete process.env.NEXT_PUBLIC_ADMIN_EMAILS;
+    global.fetch = vi.fn().mockRejectedValue(
+      new Error("API disabled in SettingsPage unit test"),
+    ) as unknown as typeof fetch;
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
   });
 
   it("blocks non-admin users from configuring models and shows optional public admin hint", () => {
@@ -125,7 +134,9 @@ describe("SettingsPage", () => {
     });
 
     expect(
-      await screen.findByText(/Verified · gemini-2\.5-flash \(142 ms\)/i),
+      await screen.findByText(/Verified · gemini-2\.5-flash \(142 ms\)/i, undefined, {
+        timeout: 5000,
+      }),
     ).toBeInTheDocument();
 
     const stored = JSON.parse(
@@ -159,7 +170,9 @@ describe("SettingsPage", () => {
     fireEvent.click(submitPremiumBtn);
 
     expect(
-      await screen.findByText("Model Validation Failed"),
+      await screen.findByText("Model Validation Failed", undefined, {
+        timeout: 5000,
+      }),
     ).toBeInTheDocument();
     expect(
       screen.getByText("Gemini rejected the API key or request parameters."),
