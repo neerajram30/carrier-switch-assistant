@@ -517,4 +517,71 @@ describe('ResumeProcessingService', () => {
       );
     });
   });
+
+  describe('Free-tier quota enforcement and refunds', () => {
+    it('blocks resume processing when Free-tier quota is exhausted and refunds on heuristic fallback', async () => {
+      const mockAiSettings = {
+        resolveRuntimeConfigForUser: vi.fn().mockResolvedValue({
+          tier: 'FREE',
+          provider: 'gemini',
+          modelId: 'gemini-2.5-flash-lite',
+          apiKey: 'tier-free-key',
+          source: 'database',
+        }),
+      };
+      const mockAiQuota = {
+        reserveResumeExtraction: vi.fn(),
+        refundResumeExtraction: vi.fn(),
+        recordUsageEvent: vi.fn(),
+      };
+      const mockExtractor = {
+        extract: vi.fn(),
+      };
+
+      const quotaService = new ResumeProcessingService(
+        mockPrismaService as unknown as PrismaService,
+        mockStorage as any,
+        mockExtractor as any,
+        mockPdfExtractor as unknown as PdfExtractor,
+        mockDocxExtractor as unknown as DocxExtractor,
+        mockAiSettings as any,
+        mockAiQuota as any,
+      );
+
+      mockPrismaService.resume.findUnique.mockResolvedValue(mockResume);
+      mockAiQuota.reserveResumeExtraction.mockRejectedValueOnce(
+        new ForbiddenException('Free Plan limit reached'),
+      );
+
+      await expect(
+        quotaService.processResume(mockUser, mockResume.id),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockExtractor.extract).not.toHaveBeenCalled();
+
+      // Now simulate reservation succeeded, but extractor fell back to heuristic
+      mockAiQuota.reserveResumeExtraction.mockResolvedValueOnce({
+        reserved: true,
+        tier: 'FREE',
+        role: 'USER',
+      });
+      mockPrismaService.resume.updateMany.mockResolvedValue({ count: 1 });
+      mockStorage.download.mockResolvedValue(Buffer.from('fake-pdf'));
+      mockPdfExtractor.supports.mockReturnValue(true);
+      mockPdfExtractor.extract.mockResolvedValue(sampleExtractedText);
+      mockExtractor.extract.mockResolvedValue({
+        ...sampleStructuredData,
+        extractionMethod: 'heuristic',
+      });
+      mockPrismaService.resume.update.mockResolvedValue({
+        ...mockResume,
+        status: 'PROCESSED',
+        extractedText: sampleExtractedText,
+        structuredData: { ...sampleStructuredData, extractionMethod: 'heuristic' },
+        processedAt: new Date(),
+      });
+
+      await quotaService.processResume(mockUser, mockResume.id);
+      expect(mockAiQuota.refundResumeExtraction).toHaveBeenCalledWith(mockUser.id);
+    });
+  });
 });

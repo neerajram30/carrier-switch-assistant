@@ -31,6 +31,10 @@ declare module 'class-validator' {
   export function Max(max: number, validationOptions?: ValidationOptions): PropertyDecorator;
   export function MinLength(min: number, validationOptions?: ValidationOptions): PropertyDecorator;
   export function MaxLength(max: number, validationOptions?: ValidationOptions): PropertyDecorator;
+  export function Matches(
+    pattern: RegExp,
+    validationOptions?: ValidationOptions,
+  ): PropertyDecorator;
   export function ValidateIf(
     condition: (object: any, value: any) => boolean,
     validationOptions?: ValidationOptions,

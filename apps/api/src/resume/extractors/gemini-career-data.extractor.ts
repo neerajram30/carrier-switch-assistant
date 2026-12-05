@@ -1,6 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { CareerDataExtractor } from '../career-data-extractor.interface.js';
+import type {
+  CareerDataExtractor,
+  ExtractorRuntimeConfig,
+} from '../career-data-extractor.interface.js';
 import {
   type ExtractedCareerData,
   validateExtractedCareerData,
@@ -81,8 +84,13 @@ export class GeminiCareerDataExtractor implements CareerDataExtractor {
       'gemini-3.5-flash-lite';
   }
 
-  async extract(resumeText: string, userPrompt?: string): Promise<ExtractedCareerData> {
-    if (!this.apiKey) {
+  async extract(
+    resumeText: string,
+    userPrompt?: string,
+    runtimeConfig?: ExtractorRuntimeConfig,
+  ): Promise<ExtractedCareerData> {
+    const activeApiKey = runtimeConfig?.apiKey || this.apiKey;
+    if (!activeApiKey) {
       this.logger.warn(
         'GEMINI_API_KEY is not configured. Using deterministic heuristic extractor.',
       );
@@ -91,9 +99,11 @@ export class GeminiCareerDataExtractor implements CareerDataExtractor {
         : this.fallbackExtractor.extract(resumeText);
     }
 
-    const candidateModels = Array.from(
-      new Set([this.model, 'gemini-3.5-flash-lite', 'gemini-3.6-flash']),
-    );
+    const candidateModels = runtimeConfig?.modelId
+      ? [runtimeConfig.modelId]
+      : Array.from(
+          new Set([this.model, 'gemini-3.5-flash-lite', 'gemini-3.6-flash']),
+        );
 
     const userContent = [
       userPrompt ? `<<<USER_GOALS_AND_ASPIRATIONS>>>\n${userPrompt}\n<<<END_USER_GOALS>>>\n\n` : '',
@@ -132,12 +142,15 @@ export class GeminiCareerDataExtractor implements CareerDataExtractor {
           `Sending extraction prompt to Gemini API (model: ${modelToUse})`,
         );
 
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelToUse}:generateContent?key=${this.apiKey}`;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+          modelToUse,
+        )}:generateContent`;
 
         const response = await fetch(url, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
+            'x-goog-api-key': activeApiKey,
           },
           body: JSON.stringify(requestBody),
           signal: AbortSignal.timeout(20000), // 20-second timeout

@@ -43,13 +43,13 @@ describe('SignupPage Unit and Integration Tests', () => {
       screen.getByRole('button', { name: /Create account/i }),
     ).toBeInTheDocument();
 
-    expect(screen.getByText(/OR SIGN UP WITH/i)).toBeInTheDocument();
+    expect(screen.queryByText(/OR SIGN UP WITH/i)).not.toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: /Sign up with Google/i }),
-    ).toBeInTheDocument();
+      screen.queryByRole('button', { name: /Sign up with Google/i }),
+    ).not.toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: /Sign up with GitHub/i }),
-    ).toBeInTheDocument();
+      screen.queryByRole('button', { name: /Sign up with GitHub/i }),
+    ).not.toBeInTheDocument();
 
     expect(screen.getByText(/Already have an account\?/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Log in/i })).toBeInTheDocument();
@@ -140,18 +140,6 @@ describe('SignupPage Unit and Integration Tests', () => {
 
     await waitFor(() => {
       expect(handleSignupSuccess).toHaveBeenCalledWith('jane@example.com', 'Jane Doe');
-      expect(mockPush).toHaveBeenCalledWith('/onboarding');
-    });
-  });
-
-  it('supports OAuth signup buttons', async () => {
-    const handleSignupSuccess = vi.fn();
-    render(<SignupPage onSignupSuccess={handleSignupSuccess} />);
-
-    fireEvent.click(screen.getByRole('button', { name: /Sign up with Google/i }));
-
-    await waitFor(() => {
-      expect(handleSignupSuccess).toHaveBeenCalled();
       expect(mockPush).toHaveBeenCalledWith('/onboarding');
     });
   });

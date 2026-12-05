@@ -50,7 +50,8 @@ export default function proxy(req: NextRequest) {
     pathname.startsWith('/onboarding') ||
     pathname.startsWith('/explore') ||
     pathname.startsWith('/track') ||
-    pathname.startsWith('/experience');
+    pathname.startsWith('/experience') ||
+    pathname.startsWith('/settings');
 
   if (isProtectedRoute && !isLoggedIn) {
     const loginUrl = new URL('/login', req.nextUrl.origin);

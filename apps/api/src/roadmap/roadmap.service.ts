@@ -3,7 +3,10 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { AiQuotaService } from '../ai-settings/ai-quota.service.js';
+import { AiSettingsService } from '../ai-settings/ai-settings.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   DailyTaskTemplate,
@@ -44,6 +47,8 @@ export class RoadmapService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly dynamicRoadmapGenerator: DynamicRoadmapGeneratorService,
+    @Optional() private readonly aiSettingsService?: AiSettingsService,
+    @Optional() private readonly aiQuotaService?: AiQuotaService,
   ) {}
 
   /**
@@ -74,6 +79,10 @@ export class RoadmapService {
       `Calibrating dynamic career paths on-demand for user "${userId}" (${profile.currentRole})...`,
     );
 
+    const runtimeConfig = this.aiSettingsService
+      ? await this.aiSettingsService.resolveRuntimeConfigForUser(userId)
+      : undefined;
+
     // Call dynamic LLM generator with candidate's verified baseline
     const generatedPaths =
       await this.dynamicRoadmapGenerator.generateCareerPathsForProfile({
@@ -81,6 +90,8 @@ export class RoadmapService {
         yearsOfExperience: Number(profile.yearsOfExperience),
         currentSkills: profile.skills,
         summary: profile.summary,
+        apiKey: runtimeConfig?.apiKey,
+        modelId: runtimeConfig?.modelId,
       });
 
     // Persist dynamic paths to CareerProfile for fast subsequent queries
@@ -176,16 +187,43 @@ export class RoadmapService {
       };
     }
 
+    // Enforce Free-tier roadmap generation quota before calling Gemini
+    const reservation = this.aiQuotaService
+      ? await this.aiQuotaService.reserveRoadmapGeneration(userId)
+      : { reserved: false, tier: 'FREE' as const, role: 'USER' as const };
+
+    const runtimeConfig = this.aiSettingsService
+      ? await this.aiSettingsService.resolveRuntimeConfigForUser(userId)
+      : undefined;
+
     // Generate tailored dynamic curriculum via Gemini API (No hardcoded fallback!)
-    const milestoneTemplates =
-      await this.dynamicRoadmapGenerator.generateRoadmapForRole({
-        currentRole: profile.currentRole,
-        yearsOfExperience: Number(profile.yearsOfExperience),
-        currentSkills: profile.skills,
-        targetRole: finalTargetTitle,
-        bridgeSkills: detectedBridgeSkills,
-        summary: profile.summary,
-      });
+    let milestoneTemplates;
+    try {
+      milestoneTemplates =
+        await this.dynamicRoadmapGenerator.generateRoadmapForRole({
+          currentRole: profile.currentRole,
+          yearsOfExperience: Number(profile.yearsOfExperience),
+          currentSkills: profile.skills,
+          targetRole: finalTargetTitle,
+          bridgeSkills: detectedBridgeSkills,
+          summary: profile.summary,
+          apiKey: runtimeConfig?.apiKey,
+          modelId: runtimeConfig?.modelId,
+        });
+    } catch (err) {
+      if (reservation.reserved) {
+        await this.aiQuotaService?.refundRoadmapGeneration(userId);
+      }
+      throw err;
+    }
+
+    await this.aiQuotaService?.recordUsageEvent({
+      userId,
+      action: 'ROADMAP_GENERATION',
+      tier: reservation.tier,
+      modelId: runtimeConfig?.modelId || 'gemini-default',
+      status: 'SUCCEEDED',
+    });
 
     // Create fresh Roadmap record and seed dynamic milestones in PostgreSQL
     const roadmap = await this.prisma.roadmap.create({

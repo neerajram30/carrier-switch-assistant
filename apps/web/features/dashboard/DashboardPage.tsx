@@ -214,27 +214,44 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
     () => cachedDashboard?.careerSuggestions ?? [],
   );
   const [roadmapError, setRoadmapError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState<number>(0);
   const [isLoadingDashboard, setIsLoadingDashboard] = useState<boolean>(
     () => !initialProfile && !cachedDashboard,
   );
+  const sessionUserId = session?.user?.id ?? null;
 
   // Load dynamically from backend PostgreSQL database for the authenticated user
   useEffect(() => {
+    if (status === 'loading' || status === 'unauthenticated') {
+      return;
+    }
+
     let isMounted = true;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
 
     async function fetchUserData() {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
-      const headers = getAuthHeaders(session?.user?.id);
+      const headers = getAuthHeaders(sessionUserId ?? undefined);
 
       try {
         const [profileRes, roadmapRes, activityRes, pathsRes] = await Promise.all([
-          fetch(`${apiUrl}/api/v1/career-profile`, { headers }).catch(() => null),
-          fetch(`${apiUrl}/api/v1/roadmap`, { headers }).catch(() => null),
-          fetch(`${apiUrl}/api/v1/roadmap/activity`, { headers }).catch(() => null),
-          fetch(`${apiUrl}/api/v1/career-paths`, { headers }).catch(() => null),
+          fetch(`${apiUrl}/api/v1/career-profile`, { headers, signal: controller.signal }).catch(() => null),
+          fetch(`${apiUrl}/api/v1/roadmap`, { headers, signal: controller.signal }).catch(() => null),
+          fetch(`${apiUrl}/api/v1/roadmap/activity`, { headers, signal: controller.signal }).catch(() => null),
+          fetch(`${apiUrl}/api/v1/career-paths`, { headers, signal: controller.signal }).catch(() => null),
         ]);
 
         if (!isMounted) return;
+
+        if (!profileRes && !roadmapRes && !activityRes) {
+          setRoadmapError(
+            controller.signal.aborted
+              ? 'Request timed out while loading your dashboard data. Please check your API connection and retry.'
+              : 'Unable to reach the Career Switch API. Showing locally cached data if available.',
+          );
+          return;
+        }
 
         // Parse all responses in parallel so state updates can be batched atomically
         const [profileData, pathsData, roadmapData, activityDataRes] = await Promise.all([
@@ -308,6 +325,9 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
         } else if (roadmapRes && !roadmapRes.ok) {
           const errData = (await parseJsonSafely<{ message?: string }>(roadmapRes)) || {};
           setRoadmapError(errData.message || `API error (${roadmapRes.status})`);
+        } else if (profileRes && !profileRes.ok && profileRes.status !== 404) {
+          const errData = (await parseJsonSafely<{ message?: string }>(profileRes)) || {};
+          setRoadmapError(errData.message || `Failed to load profile (${profileRes.status})`);
         }
 
         // 4. Process Learning Streak Activity
@@ -360,8 +380,10 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
           });
         }
       } catch (err: unknown) {
+        if (!isMounted) return;
         setRoadmapError(err instanceof Error ? err.message : 'Failed to connect to API');
       } finally {
+        clearTimeout(timeoutId);
         if (isMounted) {
           setIsLoadingDashboard(false);
         }
@@ -372,8 +394,10 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
 
     return () => {
       isMounted = false;
+      clearTimeout(timeoutId);
+      controller.abort();
     };
-  }, [session, initialProfile]);
+  }, [sessionUserId, status, initialProfile, retryCount]);
 
   const handleSelectDashboardRoadmap = async (roadmapId: string) => {
     setActiveRoadmapId(roadmapId);
@@ -409,7 +433,7 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
 
   const hasSelectedPath = Boolean(profile.targetRole && profile.targetRole.trim().length > 0);
   const targetRole = profile.targetRole;
-  const skills = profile.skills.length > 0 ? profile.skills : ['TypeScript', 'React', 'Node.js'];
+  const skills = profile.skills;
 
   const completedCount = milestones.filter((m) => m.completed).length;
   const progressPercent = milestones.length > 0 ? Math.round((completedCount / milestones.length) * 100) : 0;
@@ -540,8 +564,53 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
         <DashboardSkeleton />
       ) : (
         <>
+      {roadmapError && !profile.currentRole ? (
+        <Card
+          variant="default"
+          elevation="low"
+          style={{
+            background: 'rgba(21, 22, 33, 0.95)',
+            border: '1.5px solid rgba(239, 68, 68, 0.45)',
+            padding: '32px 24px',
+            borderRadius: 16,
+            textAlign: 'center',
+          }}
+        >
+          <VStack gap={3} align="center">
+            <Heading level={3} weight="semibold" style={{ color: '#ffffff' }}>
+              Unable to Load Dashboard Data
+            </Heading>
+            <Text type="supporting" style={{ color: '#FCA5A5', maxWidth: 520 }}>
+              {roadmapError}
+            </Text>
+            <button
+              type="button"
+              onClick={() => {
+                setIsLoadingDashboard(true);
+                setRoadmapError(null);
+                setRetryCount((prev) => prev + 1);
+              }}
+              style={{
+                background:
+                  'linear-gradient(353deg, rgb(91, 99, 211) 17.51%, rgb(124, 135, 247) 183.08%)',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: 9999,
+                padding: '9px 22px',
+                fontSize: '0.84rem',
+                fontWeight: 500,
+                cursor: 'pointer',
+              }}
+            >
+              Retry
+            </button>
+          </VStack>
+        </Card>
+      ) : (
+        <>
       {roadmapError && (
         <div
+          role="alert"
           style={{
             background: 'rgba(239, 68, 68, 0.12)',
             border: '1px solid rgba(239, 68, 68, 0.35)',
@@ -551,11 +620,35 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
             fontSize: '0.82rem',
             display: 'flex',
             alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
             gap: 10,
           }}
         >
-          <span style={{ fontWeight: 600 }}>Sync Warning:</span>
-          <span>{roadmapError}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ fontWeight: 600 }}>Sync Warning:</span>
+            <span>{roadmapError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setIsLoadingDashboard(true);
+              setRoadmapError(null);
+              setRetryCount((prev) => prev + 1);
+            }}
+            style={{
+              background: 'rgba(239, 68, 68, 0.18)',
+              border: '1px solid rgba(239, 68, 68, 0.4)',
+              borderRadius: 9999,
+              padding: '4px 12px',
+              fontSize: '0.75rem',
+              fontWeight: 500,
+              color: '#FECACA',
+              cursor: 'pointer',
+            }}
+          >
+            Retry
+          </button>
         </div>
       )}
 
@@ -674,9 +767,15 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
                   }}
-                  title={`${profile.currentRole} (${profile.yearsOfExperience} yrs)`}
+                  title={
+                    profile.currentRole
+                      ? `${profile.currentRole} (${profile.yearsOfExperience} yrs)`
+                      : 'No Baseline Profile Set'
+                  }
                 >
-                  {profile.currentRole} ({profile.yearsOfExperience} yrs)
+                  {profile.currentRole
+                    ? `${profile.currentRole} (${profile.yearsOfExperience} yrs)`
+                    : 'No Baseline Profile Set'}
                 </div>
               </div>
 
@@ -1247,6 +1346,8 @@ export function DashboardPage({ initialProfile }: DashboardPageProps) {
             </VStack>
           </Card>
         </VStack>
+      )}
+        </>
       )}
         </>
       )}

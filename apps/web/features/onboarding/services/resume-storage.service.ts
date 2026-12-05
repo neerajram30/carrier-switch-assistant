@@ -149,12 +149,10 @@ export async function analyzePromptDirectly(
   apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001',
   userId = '00000000-0000-0000-0000-000000000001',
 ): Promise<ExtractedCareerData> {
+  const effectiveUserId = resolveEffectiveUserId(userId);
   const response = await fetch(`${apiUrl}/api/v1/resumes/analyze-prompt`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-user-id': userId,
-    },
+    headers: getAuthHeaders(effectiveUserId),
     body: JSON.stringify({ prompt }),
   });
 

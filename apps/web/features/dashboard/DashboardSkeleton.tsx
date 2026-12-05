@@ -63,7 +63,7 @@ export function DashboardSkeleton() {
           </div>
         </div>
         <Skeleton className="h-3.5 w-72 max-w-full" />
-        <Skeleton className="h-[118px] w-full rounded-xl bg-[#0f101a]" />
+        <Skeleton className="h-[118px] w-full rounded-xl" />
       </div>
     </div>
   );

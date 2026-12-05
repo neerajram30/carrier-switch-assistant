@@ -144,6 +144,10 @@ export function ExplorePathsPage() {
   const [reloadTrigger, setReloadTrigger] = useState(0);
 
   useEffect(() => {
+    let isMounted = true;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
+
     async function loadPaths() {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
@@ -151,9 +155,11 @@ export function ExplorePathsPage() {
         const [pathsRes, roadmapRes] = await Promise.all([
           fetch(`${apiUrl}/api/v1/career-paths`, {
             headers: getAuthHeaders(),
+            signal: controller.signal,
           }),
           fetch(`${apiUrl}/api/v1/roadmap`, {
             headers: getAuthHeaders(),
+            signal: controller.signal,
           }),
         ]);
 
@@ -267,17 +273,29 @@ export function ExplorePathsPage() {
           activeRoadmaps: activeList,
         });
       } catch (err: unknown) {
-        const errorMsg =
-          err instanceof Error
+        if (!isMounted) return;
+        const isAbort = err instanceof Error && err.name === 'AbortError';
+        const errorMsg = isAbort
+          ? 'Request timed out while loading career paths. Please check your API connection and retry.'
+          : err instanceof Error
             ? err.message
             : 'Failed to connect to Career Switch Assistant API.';
         setLoadError(errorMsg);
       } finally {
-        setLoadingPaths(false);
+        clearTimeout(timeoutId);
+        if (isMounted) {
+          setLoadingPaths(false);
+        }
       }
     }
 
     void loadPaths();
+
+    return () => {
+      isMounted = false;
+      clearTimeout(timeoutId);
+      controller.abort();
+    };
   }, [reloadTrigger]);
 
   const handleRetryPaths = () => {

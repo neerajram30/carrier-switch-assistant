@@ -15,17 +15,36 @@ enum ResumeStatus {
   FAILED
 }
 
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum UserTier {
+  FREE
+  PREMIUM
+}
+
+enum AiProvider {
+  GEMINI
+}
+
 model User {
-  id            String         @id @default(uuid())
-  email         String         @unique
-  name          String?
-  passwordHash  String?
-  image         String?
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  careerProfile CareerProfile?
-  resumes       Resume[]
-  accounts      Account[]
+  id                     String          @id @default(uuid())
+  email                  String          @unique
+  name                   String?
+  passwordHash           String?
+  image                  String?
+  role                   UserRole        @default(USER)
+  tier                   UserTier        @default(FREE)
+  resumeExtractionsUsed  Int             @default(0)
+  roadmapGenerationsUsed Int             @default(0)
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+  careerProfile          CareerProfile?
+  resumes                Resume[]
+  accounts               Account[]
+  aiUsageEvents          AiUsageEvent[]
 
   @@map("users")
 }
@@ -130,4 +149,37 @@ model Resume {
 
   @@index([userId])
   @@map("resumes")
+}
+
+model AiTierConfig {
+  id              String     @id @default(uuid())
+  tier            UserTier   @unique
+  provider        AiProvider @default(GEMINI)
+  modelId         String
+  encryptedApiKey String?    @db.Text
+  encryptionIv    String?
+  encryptionTag   String?
+  apiKeyPreview   String?
+  validatedAt     DateTime?
+  latencyMs       Int?
+  updatedByEmail  String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  @@map("ai_tier_configs")
+}
+
+model AiUsageEvent {
+  id        String   @id @default(uuid())
+  userId    String
+  action    String
+  tier      UserTier
+  modelId   String
+  status    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, action])
+  @@map("ai_usage_events")
 }

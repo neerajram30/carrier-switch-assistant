@@ -50,7 +50,7 @@ export function DashboardAnalyticsChartsSkeleton() {
           <div className="w-full h-px bg-[#1f2433]/60" />
           <div className="w-full h-px bg-[#1f2433]/60" />
           <div className="w-full h-px bg-[#1f2433]/60" />
-          <Skeleton className="h-24 w-full rounded-lg opacity-60" />
+          <Skeleton className="h-24 w-full rounded-lg" />
         </div>
       </div>
     </div>

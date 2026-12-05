@@ -130,6 +130,10 @@ export function TrackRoadmapPage() {
   const [syncTrigger, setSyncTrigger] = useState<number>(0);
 
   useEffect(() => {
+    let isMounted = true;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
+
     async function loadTrackData() {
       try {
         const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
@@ -138,6 +142,7 @@ export function TrackRoadmapPage() {
           headers: {
             'x-user-id': '00000000-0000-0000-0000-000000000001',
           },
+          signal: controller.signal,
         });
 
         if (!res.ok) {
@@ -207,18 +212,30 @@ export function TrackRoadmapPage() {
           }
         }
       } catch (err: unknown) {
-        const errorMsg =
-          err instanceof Error
+        if (!isMounted) return;
+        const isAbort = err instanceof Error && err.name === 'AbortError';
+        const errorMsg = isAbort
+          ? 'Request timed out while loading roadmap execution plan. Please check your API connection and retry.'
+          : err instanceof Error
             ? err.message
             : 'Failed to synchronize roadmap execution plan with server.';
         setFetchError(errorMsg);
         setMilestones([]);
       } finally {
-        setLoading(false);
+        clearTimeout(timeoutId);
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     }
 
     void loadTrackData();
+
+    return () => {
+      isMounted = false;
+      clearTimeout(timeoutId);
+      controller.abort();
+    };
   }, [activeRoadmapId, syncTrigger]);
 
   // Keep session cache synchronized after task/milestone completion toggles

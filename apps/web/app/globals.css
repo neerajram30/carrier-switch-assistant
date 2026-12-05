@@ -257,6 +257,27 @@ textarea::placeholder {
   opacity: 1 !important;
 }
 
+@keyframes skeletonShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-filled {
+  background-color: #22263a;
+  background-image: linear-gradient(
+    90deg,
+    #1e2235 0%,
+    #2c324d 50%,
+    #1e2235 100%
+  );
+  background-size: 200% 100%;
+  animation: skeletonShimmer 1.6s ease-in-out infinite;
+}
+
 @keyframes fadeInSlideUp {
   0% {
     opacity: 0;
@@ -454,7 +475,8 @@ textarea::placeholder {
   .animate-float-slow,
   .animate-float-reverse,
   .animate-pulse-glow,
-  .text-gradient-shimmer {
+  .text-gradient-shimmer,
+  .skeleton-filled {
     animation: none !important;
   }
 }

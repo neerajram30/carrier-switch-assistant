@@ -132,21 +132,26 @@ export class DynamicRoadmapGeneratorService {
     targetRole: string;
     bridgeSkills?: string[];
     summary?: string | null;
+    apiKey?: string;
+    modelId?: string;
   }): Promise<MilestoneSprintTemplate[]> {
-    if (!this.apiKey) {
+    const activeApiKey = params.apiKey || this.apiKey;
+    if (!activeApiKey) {
       throw new BadGatewayException(
         'GEMINI_API_KEY is not configured on the server. AI roadmap generation requires a valid Gemini API key.',
       );
     }
 
-    const candidateModels = Array.from(
-      new Set([
-        this.model,
-        'gemini-2.5-flash',
-        'gemini-3.5-flash-lite',
-        'gemini-3.6-flash',
-      ]),
-    );
+    const candidateModels = params.modelId
+      ? [params.modelId]
+      : Array.from(
+          new Set([
+            this.model,
+            'gemini-2.5-flash',
+            'gemini-3.5-flash-lite',
+            'gemini-3.6-flash',
+          ]),
+        );
 
     const promptText = `
 Candidate Current Baseline:
@@ -185,10 +190,15 @@ Generate a comprehensive, realistic, 10-week curriculum (5 sprints of 5 daily ta
           `Generating dynamic roadmap for "${params.targetRole}" using model ${modelName}...`,
         );
 
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${this.apiKey}`;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+          modelName,
+        )}:generateContent`;
         const response = await fetch(url, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': activeApiKey,
+          },
           body: JSON.stringify(requestBody),
           signal: AbortSignal.timeout(25000),
         });
@@ -274,21 +284,26 @@ Generate a comprehensive, realistic, 10-week curriculum (5 sprints of 5 daily ta
     yearsOfExperience: number;
     currentSkills: string[];
     summary?: string | null;
+    apiKey?: string;
+    modelId?: string;
   }): Promise<DynamicCareerPath[]> {
-    if (!this.apiKey) {
+    const activeApiKey = params.apiKey || this.apiKey;
+    if (!activeApiKey) {
       throw new BadGatewayException(
         'GEMINI_API_KEY is not configured on the server. Dynamic path generation requires a valid Gemini API key.',
       );
     }
 
-    const candidateModels = Array.from(
-      new Set([
-        this.model,
-        'gemini-2.5-flash',
-        'gemini-3.5-flash-lite',
-        'gemini-3.6-flash',
-      ]),
-    );
+    const candidateModels = params.modelId
+      ? [params.modelId]
+      : Array.from(
+          new Set([
+            this.model,
+            'gemini-2.5-flash',
+            'gemini-3.5-flash-lite',
+            'gemini-3.6-flash',
+          ]),
+        );
 
     const promptText = `
 Candidate Profile:
@@ -324,10 +339,15 @@ Generate between 6 and 8 realistic, ambitious, and tailored career trajectories 
           `Generating dynamic career paths using model ${modelName}...`,
         );
 
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${this.apiKey}`;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+          modelName,
+        )}:generateContent`;
         const response = await fetch(url, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': activeApiKey,
+          },
           body: JSON.stringify(requestBody),
           signal: AbortSignal.timeout(25000),
         });
