@@ -1,22 +1,22 @@
-'use client';
+"use client";
 
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
-import { useSession } from 'next-auth/react';
-import { InternalPageLayout } from '@/features/navigation/InternalPageLayout';
-import { ADMIN_EMAIL, isAdminUser, type UserTier } from '@/lib/admin';
-import { AdminAccessGate } from './AdminAccessGate';
-import { TierModelConfigCard } from './TierModelConfigCard';
-import { UserTiersOverview } from './UserTiersOverview';
+import React, { useEffect, useState, useSyncExternalStore } from "react";
+import { useSession } from "next-auth/react";
+import { InternalPageLayout } from "@/features/navigation/InternalPageLayout";
+import { getPrimaryAdminEmail, isAdminUser, type UserTier } from "@/lib/admin";
+import { AdminAccessGate } from "./AdminAccessGate";
+import { TierModelConfigCard } from "./TierModelConfigCard";
+import { UserTiersOverview } from "./UserTiersOverview";
 import {
   fetchAdminAiSettings,
   saveAdminAiTierConfig,
   type BackendSanitizedAiTierConfig,
-} from './ai-settings.service';
+} from "./ai-settings.service";
 import type {
   GeminiValidationInput,
   GeminiValidationResult,
-} from './gemini-validator';
-import { maskApiKey } from './gemini-validator';
+} from "./gemini-validator";
+import { maskApiKey } from "./gemini-validator";
 import {
   CUSTOM_MODEL_VALUE,
   DEFAULT_TIER_CONFIGS,
@@ -26,11 +26,15 @@ import {
   saveTierConfigsToStorage,
   type TierModelConfig,
   type TierModelConfigMap,
-} from './types';
+} from "./types";
 
 interface SettingsPageProps {
-  validateModelFn?: (input: GeminiValidationInput) => Promise<GeminiValidationResult>;
-  fetchConfigsFn?: () => Promise<Record<UserTier, BackendSanitizedAiTierConfig>>;
+  validateModelFn?: (
+    input: GeminiValidationInput,
+  ) => Promise<GeminiValidationResult>;
+  fetchConfigsFn?: () => Promise<
+    Record<UserTier, BackendSanitizedAiTierConfig>
+  >;
   saveConfigFn?: (
     tier: UserTier,
     payload: { modelId: string; apiKey?: string },
@@ -38,23 +42,23 @@ interface SettingsPageProps {
 }
 
 const subscribeStorage = (onStoreChange: () => void) => {
-  window.addEventListener('storage', onStoreChange);
-  return () => window.removeEventListener('storage', onStoreChange);
+  window.addEventListener("storage", onStoreChange);
+  return () => window.removeEventListener("storage", onStoreChange);
 };
 
 function readFallbackUserEmail(): string {
   try {
-    const raw = localStorage.getItem('career_switch_user_profile');
+    const raw = localStorage.getItem("career_switch_user_profile");
     if (raw) {
       const parsed = JSON.parse(raw) as { email?: string };
-      if (typeof parsed.email === 'string' && parsed.email.trim()) {
+      if (typeof parsed.email === "string" && parsed.email.trim()) {
         return parsed.email.trim();
       }
     }
   } catch {
     // ignore storage errors
   }
-  return 'dev-user@example.com';
+  return "dev-user@example.com";
 }
 
 function mapBackendConfigToUi(
@@ -63,15 +67,17 @@ function mapBackendConfigToUi(
   const isPreset = GEMINI_MODEL_OPTIONS.some((m) => m.id === remote.modelId);
   return {
     tier: remote.tier,
-    provider: 'gemini',
-    modelId: isPreset ? remote.modelId : DEFAULT_TIER_CONFIGS[remote.tier].modelId,
+    provider: "gemini",
+    modelId: isPreset
+      ? remote.modelId
+      : DEFAULT_TIER_CONFIGS[remote.tier].modelId,
     useCustomModel: !isPreset,
-    customModelId: isPreset ? '' : remote.modelId,
+    customModelId: isPreset ? "" : remote.modelId,
     apiKeyPreview: remote.apiKeyPreview,
-    validationStatus: remote.isConfigured ? 'verified' : 'unconfigured',
+    validationStatus: remote.isConfigured ? "verified" : "unconfigured",
     validationMessage: remote.isConfigured
       ? `Live communication verified for ${
-          remote.tier === 'free' ? 'Free Users' : 'Premium Users'
+          remote.tier === "free" ? "Free Users" : "Premium Users"
         }.`
       : null,
     validatedAt: remote.validatedAt,
@@ -89,11 +95,12 @@ export function SettingsPage({
   const fallbackEmail = useSyncExternalStore(
     subscribeStorage,
     readFallbackUserEmail,
-    () => 'dev-user@example.com',
+    () => "dev-user@example.com",
   );
 
   const currentEmail = session?.user?.email || fallbackEmail;
-  const userTier: UserTier = session?.user?.tier === 'premium' ? 'premium' : 'free';
+  const userTier: UserTier =
+    session?.user?.tier === "premium" ? "premium" : "free";
   const isAdmin = isAdminUser({
     email: currentEmail,
     role: session?.user?.role,
@@ -103,8 +110,8 @@ export function SettingsPage({
     structuredClone(DEFAULT_TIER_CONFIGS),
   );
   const [apiKeys, setApiKeys] = useState<Record<UserTier, string>>({
-    free: '',
-    premium: '',
+    free: "",
+    premium: "",
   });
 
   useEffect(() => {
@@ -161,7 +168,7 @@ export function SettingsPage({
         ...prev[tier],
         useCustomModel: isCustom,
         modelId: isCustom ? prev[tier].modelId : modelValue,
-        validationStatus: prev[tier].apiKeyPreview ? 'idle' : 'unconfigured',
+        validationStatus: prev[tier].apiKeyPreview ? "idle" : "unconfigured",
         validationMessage: null,
       },
     }));
@@ -174,7 +181,7 @@ export function SettingsPage({
         ...prev[tier],
         useCustomModel: true,
         customModelId: customId,
-        validationStatus: prev[tier].apiKeyPreview ? 'idle' : 'unconfigured',
+        validationStatus: prev[tier].apiKeyPreview ? "idle" : "unconfigured",
         validationMessage: null,
       },
     }));
@@ -187,11 +194,11 @@ export function SettingsPage({
       [tier]: {
         ...prev[tier],
         validationStatus:
-          prev[tier].validationStatus === 'failed'
-            ? 'idle'
+          prev[tier].validationStatus === "failed"
+            ? "idle"
             : prev[tier].validationStatus,
         validationMessage:
-          prev[tier].validationStatus === 'failed'
+          prev[tier].validationStatus === "failed"
             ? null
             : prev[tier].validationMessage,
       },
@@ -199,7 +206,7 @@ export function SettingsPage({
   };
 
   const handleCopyOtherTierKey = (targetTier: UserTier) => {
-    const sourceTier: UserTier = targetTier === 'free' ? 'premium' : 'free';
+    const sourceTier: UserTier = targetTier === "free" ? "premium" : "free";
     const sourceKey = apiKeys[sourceTier];
     if (!sourceKey.trim()) return;
     handleApiKeyChange(targetTier, sourceKey);
@@ -214,7 +221,7 @@ export function SettingsPage({
       ...prev,
       [tier]: {
         ...prev[tier],
-        validationStatus: 'validating',
+        validationStatus: "validating",
         validationMessage: null,
       },
     }));
@@ -231,9 +238,9 @@ export function SettingsPage({
           [tier]: {
             ...prev[tier],
             apiKeyPreview: maskApiKey(rawApiKey),
-            validationStatus: 'verified',
+            validationStatus: "verified",
             validationMessage: `Live communication verified for ${
-              tier === 'free' ? 'Free Users' : 'Premium Users'
+              tier === "free" ? "Free Users" : "Premium Users"
             }.`,
             validatedAt: result.validatedAt || new Date().toISOString(),
             latencyMs: result.latencyMs ?? null,
@@ -245,9 +252,9 @@ export function SettingsPage({
           ...prev,
           [tier]: {
             ...prev[tier],
-            validationStatus: 'failed',
+            validationStatus: "failed",
             validationMessage:
-              result.error || 'Failed to validate Gemini model communication.',
+              result.error || "Failed to validate Gemini model communication.",
             latencyMs: result.latencyMs ?? null,
             modelResponsePreview: null,
           },
@@ -261,7 +268,7 @@ export function SettingsPage({
         modelId: effectiveModelId,
         apiKey: rawApiKey || undefined,
       });
-      setApiKeys((prev) => ({ ...prev, [tier]: '' }));
+      setApiKeys((prev) => ({ ...prev, [tier]: "" }));
       updateConfigs((prev) => ({
         ...prev,
         [tier]: mapBackendConfigToUi(saved),
@@ -270,12 +277,12 @@ export function SettingsPage({
       const message =
         err instanceof Error
           ? err.message
-          : 'Failed to validate Gemini model communication.';
+          : "Failed to validate Gemini model communication.";
       updateConfigs((prev) => ({
         ...prev,
         [tier]: {
           ...prev[tier],
-          validationStatus: 'failed',
+          validationStatus: "failed",
           validationMessage: message,
           modelResponsePreview: null,
         },
@@ -289,17 +296,17 @@ export function SettingsPage({
       title="Settings"
       maxWidth="100%"
       contentStyle={{
-        padding: '16px clamp(12px, 2.5vw, 20px) 48px clamp(12px, 2.5vw, 20px)',
-        width: '100%',
-        maxWidth: '100%',
-        boxSizing: 'border-box',
+        padding: "16px clamp(12px, 2.5vw, 20px) 48px clamp(12px, 2.5vw, 20px)",
+        width: "100%",
+        maxWidth: "100%",
+        boxSizing: "border-box",
         gap: 16,
       }}
     >
       {!isAdmin ? (
         <AdminAccessGate
           currentEmail={currentEmail}
-          adminEmail={ADMIN_EMAIL}
+          adminEmail={getPrimaryAdminEmail()}
           userTier={userTier}
         />
       ) : (

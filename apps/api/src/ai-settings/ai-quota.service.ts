@@ -1,6 +1,8 @@
-import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { ADMIN_EMAIL, type PrismaTier } from './ai-settings.service.js';
+import { isConfiguredAdminEmail } from '../common/auth/admin-config.js';
+import type { PrismaTier } from './ai-settings.service.js';
 
 export const FREE_RESUME_EXTRACTION_LIMIT = 3;
 export const FREE_ROADMAP_GENERATION_LIMIT = 2;
@@ -32,17 +34,19 @@ export interface QuotaReservationResult {
 export class AiQuotaService {
   private readonly logger = new Logger(AiQuotaService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly configService?: ConfigService,
+  ) {}
 
   private isExemptFromFreeQuota(user: {
     email?: string | null;
     role?: string | null;
     tier?: string | null;
   }): boolean {
-    const email = (user.email || '').trim().toLowerCase();
     return (
       user.role === 'ADMIN' ||
-      email === ADMIN_EMAIL ||
+      isConfiguredAdminEmail(user.email, this.configService) ||
       user.tier === 'PREMIUM'
     );
   }
@@ -61,7 +65,7 @@ export class AiQuotaService {
 
     const role =
       user?.role === 'ADMIN' ||
-      (user?.email || '').trim().toLowerCase() === ADMIN_EMAIL
+      isConfiguredAdminEmail(user?.email, this.configService)
         ? 'admin'
         : 'user';
     const tier = user?.tier === 'PREMIUM' ? 'premium' : 'free';

@@ -13,8 +13,7 @@ import {
   resolveEncryptionKey,
 } from './encryption.util.js';
 import type { UpsertAiTierConfigDto } from './dto/upsert-ai-tier-config.dto.js';
-
-export const ADMIN_EMAIL = 'neerajramachandran30@gmail.com';
+import { getPrimaryAdminEmail } from '../common/auth/admin-config.js';
 
 export type LowercaseTier = 'free' | 'premium';
 export type PrismaTier = 'FREE' | 'PREMIUM';
@@ -271,7 +270,8 @@ export class AiSettingsService {
         apiKeyPreview,
         validatedAt,
         latencyMs,
-        updatedByEmail: adminEmail || ADMIN_EMAIL,
+        updatedByEmail:
+          adminEmail || getPrimaryAdminEmail(this.configService) || 'admin',
       },
       update: {
         provider: 'GEMINI',
@@ -282,7 +282,8 @@ export class AiSettingsService {
         apiKeyPreview,
         validatedAt,
         latencyMs,
-        updatedByEmail: adminEmail || ADMIN_EMAIL,
+        updatedByEmail:
+          adminEmail || getPrimaryAdminEmail(this.configService) || 'admin',
       },
     });
 

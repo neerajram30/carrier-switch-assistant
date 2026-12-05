@@ -1,112 +1,126 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useSession } from 'next-auth/react';
-import { SettingsPage } from './SettingsPage';
-import { SETTINGS_STORAGE_KEY } from './types';
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useSession } from "next-auth/react";
+import { SettingsPage } from "./SettingsPage";
+import { SETTINGS_STORAGE_KEY } from "./types";
 
-vi.mock('next/navigation', () => ({
+vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
-  usePathname: () => '/settings',
+  usePathname: () => "/settings",
 }));
 
 function mockAdminSession() {
   vi.mocked(useSession).mockReturnValue({
     data: {
       user: {
-        id: 'admin-1',
-        name: 'Neeraj Ramachandran',
-        email: 'neerajramachandran30@gmail.com',
-        role: 'admin',
-        tier: 'free',
+        id: "admin-1",
+        name: "Workspace Admin",
+        email: "admin@example.com",
+        role: "admin",
+        tier: "free",
       },
       expires: new Date(Date.now() + 86400000).toISOString(),
     },
-    status: 'authenticated',
+    status: "authenticated",
     update: vi.fn(),
   });
 }
 
-describe('SettingsPage', () => {
+describe("SettingsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    delete process.env.NEXT_PUBLIC_ADMIN_EMAIL;
+    delete process.env.NEXT_PUBLIC_ADMIN_EMAILS;
   });
 
-  it('blocks non-admin users from configuring models and shows account overview', () => {
+  it("blocks non-admin users from configuring models and shows optional public admin hint", () => {
+    process.env.NEXT_PUBLIC_ADMIN_EMAIL = "admin@example.com";
+
     vi.mocked(useSession).mockReturnValue({
       data: {
         user: {
-          id: 'user-1',
-          name: 'Alex Morgan',
-          email: 'dev-user@example.com',
-          role: 'user',
-          tier: 'free',
+          id: "user-1",
+          name: "Alex Morgan",
+          email: "dev-user@example.com",
+          role: "user",
+          tier: "free",
         },
         expires: new Date(Date.now() + 86400000).toISOString(),
       },
-      status: 'authenticated',
+      status: "authenticated",
       update: vi.fn(),
     });
 
     render(<SettingsPage />);
 
-    expect(screen.getByText('Administrator Access Required')).toBeInTheDocument();
-    expect(screen.getByText(/neerajramachandran30@gmail\.com/i)).toBeInTheDocument();
-    expect(screen.getByText('Free Plan')).toBeInTheDocument();
+    expect(
+      screen.getByText("Administrator Access Required"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/admin@example\.com/i)).toBeInTheDocument();
+    expect(screen.getByText("Free Plan")).toBeInTheDocument();
     expect(screen.queryByLabelText(/Gemini API Key/i)).not.toBeInTheDocument();
   });
 
-  it('allows admin neerajramachandran30@gmail.com to configure Gemini models for Free and Premium users', () => {
+  it("allows admin users to configure Gemini models for Free and Premium users", () => {
     mockAdminSession();
 
     render(<SettingsPage />);
 
-    expect(screen.getByText('Free Users')).toBeInTheDocument();
-    expect(screen.getByText('Premium Users')).toBeInTheDocument();
-    expect(screen.getByText('Free Users Model')).toBeInTheDocument();
-    expect(screen.getByText('Premium Users Model')).toBeInTheDocument();
-    expect(screen.getAllByText('Google Gemini').length).toBe(2);
-    expect(screen.getAllByText('Gemini only').length).toBe(2);
-    expect(screen.queryByText('Admin Console')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Reset Defaults/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Return to Dashboard/i })).not.toBeInTheDocument();
+    expect(screen.getByText("Free Users")).toBeInTheDocument();
+    expect(screen.getByText("Premium Users")).toBeInTheDocument();
+    expect(screen.getByText("Free Users Model")).toBeInTheDocument();
+    expect(screen.getByText("Premium Users Model")).toBeInTheDocument();
+    expect(screen.getAllByText("Google Gemini").length).toBe(2);
+    expect(screen.getAllByText("Gemini only").length).toBe(2);
+    expect(screen.queryByText("Admin Console")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Reset Defaults/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Return to Dashboard/i }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByText(/Integrate Google Gemini models with API keys/i),
     ).not.toBeInTheDocument();
   });
 
-  it('validates live model communication on submit for Free and Premium tiers independently', async () => {
+  it("validates live model communication on submit for Free and Premium tiers independently", async () => {
     mockAdminSession();
 
     const validateMock = vi.fn().mockResolvedValue({
       ok: true,
-      modelId: 'gemini-2.5-pro',
+      modelId: "gemini-2.5-pro",
       latencyMs: 142,
-      replyPreview: 'OK',
-      validatedAt: '2026-12-03T00:00:00.000Z',
+      replyPreview: "OK",
+      validatedAt: "2026-12-03T00:00:00.000Z",
     });
 
     render(<SettingsPage validateModelFn={validateMock} />);
 
-    const freeModelSelect = screen.getByLabelText('Gemini Model', {
-      selector: '#free-model-select',
+    const freeModelSelect = screen.getByLabelText("Gemini Model", {
+      selector: "#free-model-select",
     });
-    fireEvent.change(freeModelSelect, { target: { value: 'gemini-2.5-flash' } });
-
-    const freeKeyInput = screen.getByLabelText('Gemini API Key', {
-      selector: '#free-api-key-input',
+    fireEvent.change(freeModelSelect, {
+      target: { value: "gemini-2.5-flash" },
     });
-    fireEvent.change(freeKeyInput, { target: { value: 'AIzaSyFreeTierTestKey123' } });
 
-    const submitFreeBtn = screen.getByRole('button', {
+    const freeKeyInput = screen.getByLabelText("Gemini API Key", {
+      selector: "#free-api-key-input",
+    });
+    fireEvent.change(freeKeyInput, {
+      target: { value: "AIzaSyFreeTierTestKey123" },
+    });
+
+    const submitFreeBtn = screen.getByRole("button", {
       name: /Validate & Save Free Tier/i,
     });
     fireEvent.click(submitFreeBtn);
 
     await waitFor(() => {
       expect(validateMock).toHaveBeenCalledWith({
-        modelId: 'gemini-2.5-flash',
-        apiKey: 'AIzaSyFreeTierTestKey123',
+        modelId: "gemini-2.5-flash",
+        apiKey: "AIzaSyFreeTierTestKey123",
       });
     });
 
@@ -114,57 +128,61 @@ describe('SettingsPage', () => {
       await screen.findByText(/Verified · gemini-2\.5-flash \(142 ms\)/i),
     ).toBeInTheDocument();
 
-    const stored = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || '{}');
-    expect(stored.free.modelId).toBe('gemini-2.5-flash');
-    expect(stored.free.apiKeyPreview).toBe('AIza••••y123');
+    const stored = JSON.parse(
+      localStorage.getItem(SETTINGS_STORAGE_KEY) || "{}",
+    );
+    expect(stored.free.modelId).toBe("gemini-2.5-flash");
+    expect(stored.free.apiKeyPreview).toBe("AIza••••y123");
   });
 
-  it('displays validation error when Gemini model communication fails', async () => {
+  it("displays validation error when Gemini model communication fails", async () => {
     mockAdminSession();
 
     const validateMock = vi.fn().mockResolvedValue({
       ok: false,
-      modelId: 'gemini-2.5-pro',
-      error: 'Gemini rejected the API key or request parameters.',
+      modelId: "gemini-2.5-pro",
+      error: "Gemini rejected the API key or request parameters.",
     });
 
     render(<SettingsPage validateModelFn={validateMock} />);
 
-    const premiumKeyInput = screen.getByLabelText('Gemini API Key', {
-      selector: '#premium-api-key-input',
+    const premiumKeyInput = screen.getByLabelText("Gemini API Key", {
+      selector: "#premium-api-key-input",
     });
-    fireEvent.change(premiumKeyInput, { target: { value: 'AIzaSyInvalidKey123456' } });
+    fireEvent.change(premiumKeyInput, {
+      target: { value: "AIzaSyInvalidKey123456" },
+    });
 
-    const submitPremiumBtn = screen.getByRole('button', {
+    const submitPremiumBtn = screen.getByRole("button", {
       name: /Validate & Save Premium Tier/i,
     });
     fireEvent.click(submitPremiumBtn);
 
     expect(
-      await screen.findByText('Model Validation Failed'),
+      await screen.findByText("Model Validation Failed"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('Gemini rejected the API key or request parameters.'),
+      screen.getByText("Gemini rejected the API key or request parameters."),
     ).toBeInTheDocument();
   });
 
-  it('loads and saves tier configs through backend API functions when provided', async () => {
+  it("loads and saves tier configs through backend API functions when provided", async () => {
     mockAdminSession();
 
     const fetchMock = vi.fn().mockResolvedValue({
       free: {
-        tier: 'free',
-        provider: 'gemini',
-        modelId: 'gemini-2.5-flash-lite',
-        apiKeyPreview: 'AIza••••1111',
+        tier: "free",
+        provider: "gemini",
+        modelId: "gemini-2.5-flash-lite",
+        apiKeyPreview: "AIza••••1111",
         isConfigured: true,
-        validatedAt: '2026-12-03T00:00:00.000Z',
+        validatedAt: "2026-12-03T00:00:00.000Z",
         latencyMs: 110,
       },
       premium: {
-        tier: 'premium',
-        provider: 'gemini',
-        modelId: 'gemini-2.5-pro',
+        tier: "premium",
+        provider: "gemini",
+        modelId: "gemini-2.5-pro",
         apiKeyPreview: null,
         isConfigured: false,
         validatedAt: null,
@@ -173,14 +191,14 @@ describe('SettingsPage', () => {
     });
 
     const saveMock = vi.fn().mockResolvedValue({
-      tier: 'premium',
-      provider: 'gemini',
-      modelId: 'gemini-2.5-pro',
-      apiKeyPreview: 'AIza••••9999',
+      tier: "premium",
+      provider: "gemini",
+      modelId: "gemini-2.5-pro",
+      apiKeyPreview: "AIza••••9999",
       isConfigured: true,
-      validatedAt: '2026-12-03T00:01:00.000Z',
+      validatedAt: "2026-12-03T00:01:00.000Z",
       latencyMs: 95,
-      modelResponsePreview: 'OK',
+      modelResponsePreview: "OK",
     });
 
     render(<SettingsPage fetchConfigsFn={fetchMock} saveConfigFn={saveMock} />);
@@ -189,20 +207,22 @@ describe('SettingsPage', () => {
       await screen.findByText(/Verified · gemini-2\.5-flash-lite \(110 ms\)/i),
     ).toBeInTheDocument();
 
-    const premiumKeyInput = screen.getByLabelText('Gemini API Key', {
-      selector: '#premium-api-key-input',
+    const premiumKeyInput = screen.getByLabelText("Gemini API Key", {
+      selector: "#premium-api-key-input",
     });
-    fireEvent.change(premiumKeyInput, { target: { value: 'AIzaSyBackendKey9999' } });
+    fireEvent.change(premiumKeyInput, {
+      target: { value: "AIzaSyBackendKey9999" },
+    });
 
-    const submitPremiumBtn = screen.getByRole('button', {
+    const submitPremiumBtn = screen.getByRole("button", {
       name: /Validate & Save Premium Tier/i,
     });
     fireEvent.click(submitPremiumBtn);
 
     await waitFor(() => {
-      expect(saveMock).toHaveBeenCalledWith('premium', {
-        modelId: 'gemini-2.5-pro',
-        apiKey: 'AIzaSyBackendKey9999',
+      expect(saveMock).toHaveBeenCalledWith("premium", {
+        modelId: "gemini-2.5-pro",
+        apiKey: "AIzaSyBackendKey9999",
       });
     });
 

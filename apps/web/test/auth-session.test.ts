@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { authConfig } from '../auth.config';
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { authConfig } from "../auth.config";
 
 interface AuthUser {
   id: string;
@@ -8,7 +8,9 @@ interface AuthUser {
   token?: string;
 }
 
-type AuthorizeFn = (credentials: Record<string, unknown> | null) => Promise<AuthUser | null>;
+type AuthorizeFn = (
+  credentials: Record<string, unknown> | null,
+) => Promise<AuthUser | null>;
 
 interface AuthProviderItem {
   id?: string;
@@ -19,47 +21,54 @@ interface AuthProviderItem {
   authorize?: AuthorizeFn;
 }
 
-describe('NextAuth JWT Session Management & Security', () => {
+describe("NextAuth JWT Session Management & Security", () => {
   const credentialsProvider = (authConfig.providers as AuthProviderItem[]).find(
-    (p) => p.id === 'credentials' || p.name === 'Credentials',
+    (p) => p.id === "credentials" || p.name === "Credentials",
   );
   const authorize: AuthorizeFn =
-    credentialsProvider?.options?.authorize || credentialsProvider?.authorize || (async () => null);
+    credentialsProvider?.options?.authorize ||
+    credentialsProvider?.authorize ||
+    (async () => null);
 
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  describe('Session & Security Configuration', () => {
-    it('configures JWT strategy with 30-day session lifespan', () => {
+  describe("Session & Security Configuration", () => {
+    it("configures JWT strategy with 30-day session lifespan", () => {
       expect(authConfig.session).toBeDefined();
-      expect(authConfig.session?.strategy).toBe('jwt');
+      expect(authConfig.session?.strategy).toBe("jwt");
       expect(authConfig.session?.maxAge).toBe(30 * 24 * 60 * 60);
     });
 
-    it('enforces secure httpOnly session cookies with lax same-site policy', () => {
+    it("enforces secure httpOnly session cookies with lax same-site policy", () => {
       expect(authConfig.cookies).toBeDefined();
-      const cookiesMap = authConfig.cookies as Record<string, { options: { httpOnly: boolean; sameSite: string; path: string } }> | undefined;
+      const cookiesMap = authConfig.cookies as
+        | Record<
+            string,
+            { options: { httpOnly: boolean; sameSite: string; path: string } }
+          >
+        | undefined;
       const sessionTokenCookie = cookiesMap?.sessionToken;
       expect(sessionTokenCookie).toBeDefined();
       expect(sessionTokenCookie?.options.httpOnly).toBe(true);
-      expect(sessionTokenCookie?.options.sameSite).toBe('lax');
-      expect(sessionTokenCookie?.options.path).toBe('/');
+      expect(sessionTokenCookie?.options.sameSite).toBe("lax");
+      expect(sessionTokenCookie?.options.path).toBe("/");
     });
 
-    it('defines explicit sign-in and error page redirects', () => {
-      expect(authConfig.pages?.signIn).toBe('/login');
-      expect(authConfig.pages?.error).toBe('/login');
+    it("defines explicit sign-in and error page redirects", () => {
+      expect(authConfig.pages?.signIn).toBe("/login");
+      expect(authConfig.pages?.error).toBe("/login");
     });
   });
 
-  describe('Credentials Provider Authorization', () => {
-    it('rejects empty or missing credentials without contacting API', async () => {
-      const fetchSpy = vi.spyOn(global, 'fetch');
+  describe("Credentials Provider Authorization", () => {
+    it("rejects empty or missing credentials without contacting API", async () => {
+      const fetchSpy = vi.spyOn(global, "fetch");
 
       const nullResult = await authorize(null);
-      const emptyResult = await authorize({ email: '', password: '' });
-      const noPassResult = await authorize({ email: 'user@example.com' });
+      const emptyResult = await authorize({ email: "", password: "" });
+      const noPassResult = await authorize({ email: "user@example.com" });
 
       expect(nullResult).toBeNull();
       expect(emptyResult).toBeNull();
@@ -67,72 +76,72 @@ describe('NextAuth JWT Session Management & Security', () => {
       expect(fetchSpy).not.toHaveBeenCalled();
     });
 
-    it('rejects invalid email formats without contacting API', async () => {
-      const fetchSpy = vi.spyOn(global, 'fetch');
+    it("rejects invalid email formats without contacting API", async () => {
+      const fetchSpy = vi.spyOn(global, "fetch");
 
       const result = await authorize({
-        email: 'invalid-email-address',
-        password: 'Password123!',
+        email: "invalid-email-address",
+        password: "Password123!",
       });
 
       expect(result).toBeNull();
       expect(fetchSpy).not.toHaveBeenCalled();
     });
 
-    it('authenticates valid credentials against API and returns user with JWT token', async () => {
+    it("authenticates valid credentials against API and returns user with JWT token", async () => {
       global.fetch = vi.fn().mockResolvedValue({
         ok: true,
         status: 200,
         json: async () => ({
           user: {
-            id: 'user-uuid-1234',
-            email: 'valid.user@example.com',
-            name: 'Alex Morgan',
+            id: "user-uuid-1234",
+            email: "valid.user@example.com",
+            name: "Alex Morgan",
           },
-          accessToken: 'jwt-access-token-xyz',
+          accessToken: "jwt-access-token-xyz",
         }),
       } as Response);
 
       const user = await authorize({
-        email: 'valid.user@example.com',
-        password: 'correctPassword',
+        email: "valid.user@example.com",
+        password: "correctPassword",
       });
 
       expect(user).not.toBeNull();
-      expect(user?.id).toBe('user-uuid-1234');
-      expect(user?.email).toBe('valid.user@example.com');
-      expect(user?.name).toBe('Alex Morgan');
-      expect(user?.token).toBe('jwt-access-token-xyz');
+      expect(user?.id).toBe("user-uuid-1234");
+      expect(user?.email).toBe("valid.user@example.com");
+      expect(user?.name).toBe("Alex Morgan");
+      expect(user?.token).toBe("jwt-access-token-xyz");
     });
 
-    it('returns null on invalid credentials when API returns 401 Unauthorized', async () => {
+    it("returns null on invalid credentials when API returns 401 Unauthorized", async () => {
       global.fetch = vi.fn().mockResolvedValue({
         ok: false,
         status: 401,
         json: async () => ({
-          message: 'Invalid email or password',
+          message: "Invalid email or password",
         }),
       } as Response);
 
       const user = await authorize({
-        email: 'attacker@example.com',
-        password: 'wrongPassword',
+        email: "attacker@example.com",
+        password: "wrongPassword",
       });
 
       expect(user).toBeNull();
     });
   });
 
-  describe('JWT and Session Callbacks', () => {
-    it('stores user identification and accessToken in JWT token payload', async () => {
+  describe("JWT and Session Callbacks", () => {
+    it("stores user identification and accessToken in JWT token payload", async () => {
       const jwtCallback = authConfig.callbacks?.jwt;
       expect(jwtCallback).toBeDefined();
 
       const user = {
-        id: 'user-uuid-5678',
-        email: 'engineer@company.com',
-        name: 'Sarah Connor',
-        token: 'signed-bearer-token-999',
+        id: "user-uuid-5678",
+        email: "engineer@company.com",
+        name: "Sarah Connor",
+        token: "signed-bearer-token-999",
       };
 
       type JwtCallbackFn = (params: {
@@ -146,13 +155,13 @@ describe('NextAuth JWT Session Management & Security', () => {
         user,
       });
 
-      expect(token.id).toBe('user-uuid-5678');
-      expect(token.email).toBe('engineer@company.com');
-      expect(token.name).toBe('Sarah Connor');
-      expect(token.apiToken).toBe('signed-bearer-token-999');
+      expect(token.id).toBe("user-uuid-5678");
+      expect(token.email).toBe("engineer@company.com");
+      expect(token.name).toBe("Sarah Connor");
+      expect(token.apiToken).toBe("signed-bearer-token-999");
     });
 
-    it('populates session user from JWT token payload', async () => {
+    it("populates session user from JWT token payload", async () => {
       const sessionCallback = authConfig.callbacks?.session;
       expect(sessionCallback).toBeDefined();
 
@@ -162,14 +171,14 @@ describe('NextAuth JWT Session Management & Security', () => {
       }) => Promise<{ user: Record<string, unknown>; expires: string }>;
 
       const token = {
-        id: 'user-uuid-5678',
-        apiToken: 'signed-bearer-token-999',
+        id: "user-uuid-5678",
+        apiToken: "signed-bearer-token-999",
       };
 
       const initialSession = {
         user: {
-          name: 'Sarah Connor',
-          email: 'engineer@company.com',
+          name: "Sarah Connor",
+          email: "engineer@company.com",
         },
         expires: new Date(Date.now() + 86400000).toISOString(),
       };
@@ -179,76 +188,89 @@ describe('NextAuth JWT Session Management & Security', () => {
         token,
       });
 
-      expect(session.user.id).toBe('user-uuid-5678');
-      expect(session.user.apiToken).toBe('signed-bearer-token-999');
-      expect(session.user.email).toBe('engineer@company.com');
-      expect(session.user.role).toBe('user');
+      expect(session.user.id).toBe("user-uuid-5678");
+      expect(session.user.apiToken).toBe("signed-bearer-token-999");
+      expect(session.user.email).toBe("engineer@company.com");
+      expect(session.user.role).toBe("user");
     });
 
-    it('assigns admin role in JWT and session for neerajramachandran30@gmail.com', async () => {
-      const jwtCallback = authConfig.callbacks?.jwt;
-      const sessionCallback = authConfig.callbacks?.session;
+    it("assigns admin role in JWT and session for emails configured via ADMIN_EMAIL", async () => {
+      const previousAdminEmail = process.env.ADMIN_EMAIL;
+      process.env.ADMIN_EMAIL = "admin@example.com";
 
-      type JwtCallbackFn = (params: {
-        token: Record<string, unknown>;
-        user?: Record<string, unknown>;
-      }) => Promise<Record<string, unknown>>;
-      type SessionCallbackFn = (params: {
-        session: { user: Record<string, unknown>; expires: string };
-        token: Record<string, unknown>;
-      }) => Promise<{ user: Record<string, unknown>; expires: string }>;
+      try {
+        const jwtCallback = authConfig.callbacks?.jwt;
+        const sessionCallback = authConfig.callbacks?.session;
 
-      const token = await (jwtCallback as unknown as JwtCallbackFn)({
-        token: {},
-        user: {
-          id: 'admin-uuid-1',
-          email: 'neerajramachandran30@gmail.com',
-          name: 'Neeraj Ramachandran',
-        },
-      });
+        type JwtCallbackFn = (params: {
+          token: Record<string, unknown>;
+          user?: Record<string, unknown>;
+        }) => Promise<Record<string, unknown>>;
+        type SessionCallbackFn = (params: {
+          session: { user: Record<string, unknown>; expires: string };
+          token: Record<string, unknown>;
+        }) => Promise<{ user: Record<string, unknown>; expires: string }>;
 
-      expect(token.role).toBe('admin');
-
-      const session = await (sessionCallback as unknown as SessionCallbackFn)({
-        session: {
+        const token = await (jwtCallback as unknown as JwtCallbackFn)({
+          token: {},
           user: {
-            name: 'Neeraj Ramachandran',
-            email: 'neerajramachandran30@gmail.com',
+            id: "admin-uuid-1",
+            email: "admin@example.com",
+            name: "Workspace Admin",
           },
-          expires: new Date(Date.now() + 86400000).toISOString(),
-        },
-        token,
-      });
+        });
 
-      expect(session.user.role).toBe('admin');
+        expect(token.role).toBe("admin");
+
+        const session = await (sessionCallback as unknown as SessionCallbackFn)(
+          {
+            session: {
+              user: {
+                name: "Workspace Admin",
+                email: "admin@example.com",
+              },
+              expires: new Date(Date.now() + 86400000).toISOString(),
+            },
+            token,
+          },
+        );
+
+        expect(session.user.role).toBe("admin");
+      } finally {
+        if (previousAdminEmail === undefined) {
+          delete process.env.ADMIN_EMAIL;
+        } else {
+          process.env.ADMIN_EMAIL = previousAdminEmail;
+        }
+      }
     });
   });
 
-  describe('Route Protection & Security Enforcement', () => {
+  describe("Route Protection & Security Enforcement", () => {
     const isProtected = (pathname: string) => {
       return (
-        pathname.startsWith('/onboarding') ||
-        pathname.startsWith('/explore') ||
-        pathname.startsWith('/track') ||
-        pathname.startsWith('/experience') ||
-        pathname.startsWith('/settings')
+        pathname.startsWith("/onboarding") ||
+        pathname.startsWith("/explore") ||
+        pathname.startsWith("/track") ||
+        pathname.startsWith("/experience") ||
+        pathname.startsWith("/settings")
       );
     };
 
-    it('identifies internal career planning routes as protected', () => {
-      expect(isProtected('/onboarding')).toBe(true);
-      expect(isProtected('/explore')).toBe(true);
-      expect(isProtected('/track')).toBe(true);
-      expect(isProtected('/experience')).toBe(true);
-      expect(isProtected('/settings')).toBe(true);
+    it("identifies internal career planning routes as protected", () => {
+      expect(isProtected("/onboarding")).toBe(true);
+      expect(isProtected("/explore")).toBe(true);
+      expect(isProtected("/track")).toBe(true);
+      expect(isProtected("/experience")).toBe(true);
+      expect(isProtected("/settings")).toBe(true);
     });
 
-    it('allows root and public routes through proxy for dynamic or public handling', () => {
-      expect(isProtected('/')).toBe(false);
-      expect(isProtected('/login')).toBe(false);
-      expect(isProtected('/signup')).toBe(false);
-      expect(isProtected('/status')).toBe(false);
-      expect(isProtected('/api/auth/signin')).toBe(false);
+    it("allows root and public routes through proxy for dynamic or public handling", () => {
+      expect(isProtected("/")).toBe(false);
+      expect(isProtected("/login")).toBe(false);
+      expect(isProtected("/signup")).toBe(false);
+      expect(isProtected("/status")).toBe(false);
+      expect(isProtected("/api/auth/signin")).toBe(false);
     });
   });
 });

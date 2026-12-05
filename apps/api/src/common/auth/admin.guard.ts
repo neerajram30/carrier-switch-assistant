@@ -3,16 +3,31 @@ import {
   ExecutionContext,
   ForbiddenException,
   Injectable,
+  Optional,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
 import type { CurrentUser } from './current-user.interface.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-
-const ADMIN_EMAIL = 'neerajramachandran30@gmail.com';
+import {
+  getPrimaryAdminEmail,
+  isConfiguredAdminEmail,
+  normalizeEmail,
+} from './admin-config.js';
 
 @Injectable()
 export class AdminGuard implements CanActivate {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly configService?: ConfigService,
+  ) {}
+
+  private buildForbiddenMessage(): string {
+    const primaryAdmin = getPrimaryAdminEmail(this.configService);
+    return primaryAdmin
+      ? `Administrator access required (${primaryAdmin}).`
+      : 'Administrator access required.';
+  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context
@@ -21,9 +36,7 @@ export class AdminGuard implements CanActivate {
     const user = request.user;
 
     if (!user?.id) {
-      throw new ForbiddenException(
-        `Administrator access required (${ADMIN_EMAIL}).`,
-      );
+      throw new ForbiddenException(this.buildForbiddenMessage());
     }
 
     const dbUser = await this.prisma.user.findUnique({
@@ -31,13 +44,13 @@ export class AdminGuard implements CanActivate {
       select: { email: true, role: true },
     });
 
-    const email = (dbUser?.email || '').trim().toLowerCase();
-    const isAdmin = dbUser?.role === 'ADMIN' || email === ADMIN_EMAIL;
+    const email = normalizeEmail(dbUser?.email);
+    const isAdmin =
+      dbUser?.role === 'ADMIN' ||
+      isConfiguredAdminEmail(email, this.configService);
 
     if (!isAdmin) {
-      throw new ForbiddenException(
-        `Administrator access required (${ADMIN_EMAIL}).`,
-      );
+      throw new ForbiddenException(this.buildForbiddenMessage());
     }
 
     request.user = {

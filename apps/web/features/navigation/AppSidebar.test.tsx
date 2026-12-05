@@ -175,13 +175,13 @@ describe("AppSidebar", () => {
     expect(mockPush).toHaveBeenCalledWith("/settings");
   });
 
-  it("displays Admin badge and Administration section for neerajramachandran30@gmail.com", () => {
+  it("displays Admin badge and Administration section for admin users", () => {
     vi.mocked(useSession).mockReturnValueOnce({
       data: {
         user: {
           id: "admin-1",
-          name: "Neeraj Ramachandran",
-          email: "neerajramachandran30@gmail.com",
+          name: "Workspace Admin",
+          email: "admin@example.com",
           role: "admin",
         },
         expires: new Date(Date.now() + 86400000).toISOString(),
@@ -194,6 +194,37 @@ describe("AppSidebar", () => {
 
     expect(screen.getByText("Administration")).toBeInTheDocument();
     expect(screen.getByText("Admin")).toBeInTheDocument();
+  });
+
+  it("recognizes admin email configured via NEXT_PUBLIC_ADMIN_EMAIL", () => {
+    const previous = process.env.NEXT_PUBLIC_ADMIN_EMAIL;
+    process.env.NEXT_PUBLIC_ADMIN_EMAIL = "owner@example.com";
+
+    try {
+      vi.mocked(useSession).mockReturnValueOnce({
+        data: {
+          user: {
+            id: "admin-2",
+            name: "Owner",
+            email: "owner@example.com",
+          },
+          expires: new Date(Date.now() + 86400000).toISOString(),
+        },
+        status: "authenticated",
+        update: vi.fn(),
+      });
+
+      render(<AppSidebar />);
+
+      expect(screen.getByText("Administration")).toBeInTheDocument();
+      expect(screen.getByText("Admin")).toBeInTheDocument();
+    } finally {
+      if (previous === undefined) {
+        delete process.env.NEXT_PUBLIC_ADMIN_EMAIL;
+      } else {
+        process.env.NEXT_PUBLIC_ADMIN_EMAIL = previous;
+      }
+    }
   });
 
   it("does not trigger shortcut navigation when user is typing in an input", () => {

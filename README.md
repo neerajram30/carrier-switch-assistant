@@ -77,3 +77,71 @@ flowchart LR
 - **Background worker:** asynchronous resume, AI, and notification processing
 
 Other technology choices will be documented as they are confirmed. See [ADR 001](docs/adr/001-technology-stack.md) for the decision status and outstanding questions.
+
+## Local setup
+
+1. **Install dependencies:**
+
+   ```bash
+   npm install
+   ```
+
+2. **Configure environment files:**
+
+   - Copy [apps/api/.env.example](apps/api/.env.example) to `apps/api/.env` and configure `DATABASE_URL`, `AUTH_SECRET`, and `SETTINGS_ENCRYPTION_KEY`.
+   - Copy [apps/web/.env.example](apps/web/.env.example) to `apps/web/.env.local` and ensure `AUTH_SECRET` matches the API `AUTH_SECRET`.
+   - Copy [.env.local.example](.env.local.example) to `.env.local` at the repository root (or edit `apps/api/.env.local`) for local overrides such as admin credentials.
+
+3. **Run PostgreSQL migrations:**
+
+   ```bash
+   npm run prisma:migrate --workspace=@career-switch-assistant/api
+   ```
+
+4. **Start the web and API apps:**
+
+   ```bash
+   npm run dev
+   ```
+
+## Creating an admin user (local / self-hosted)
+
+Administrator access controls `/settings` (per-tier Google Gemini model selection, encrypted API key storage, and Free vs. Premium quota exemptions). Because this project is open-source, no admin account is hardcoded — you designate administrators with environment variables in your gitignored `.env.local` file.
+
+### Supported environment variables
+
+| Variable | Where to set | Purpose |
+| --- | --- | --- |
+| `ADMIN_EMAIL` | `.env.local` or `apps/api/.env.local` | Primary admin email address. |
+| `ADMIN_EMAILS` | `.env.local` or `apps/api/.env.local` | Optional comma-separated list of multiple admin emails. |
+| `ADMIN_NAME` | `.env.local` or `apps/api/.env.local` | Optional display name when seeding (defaults to `Workspace Admin`). |
+| `ADMIN_PASSWORD` | `.env.local` or `apps/api/.env.local` | Optional password hashed with bcrypt during `prisma:seed` for immediate `/login` access. |
+| `NEXT_PUBLIC_ADMIN_EMAIL` | `apps/web/.env.local` | Optional client-side hint for pre-login UI and admin restriction notices. |
+
+### Option A: Seed the admin user directly (`prisma:seed`)
+
+Add your admin details to `.env.local` at the repository root (or `apps/api/.env.local`):
+
+```env
+ADMIN_EMAIL=admin@example.com
+ADMIN_NAME=Workspace Admin
+ADMIN_PASSWORD=ChangeMeStrongPassword123!
+```
+
+Then run the Prisma seed command:
+
+```bash
+npm run prisma:seed --workspace=@career-switch-assistant/api
+```
+
+This creates the user with `role = ADMIN` (or promotes an existing user with that email) and stores the bcrypt-hashed password if `ADMIN_PASSWORD` is set. You can sign in immediately at `http://localhost:3000/login`.
+
+### Option B: Auto-promote via `/signup`
+
+If you prefer creating your account through the UI:
+
+1. Set `ADMIN_EMAIL=you@example.com` (or `ADMIN_EMAILS=...`) in `.env.local` before starting the API server.
+2. Open `http://localhost:3000/signup` and register with `you@example.com`.
+3. New accounts whose email matches `ADMIN_EMAIL` or `ADMIN_EMAILS` are automatically persisted with `role = ADMIN` in PostgreSQL.
+
+Once logged in as an admin, the **Administration → Settings** section appears in the sidebar (`http://localhost:3000/settings`).

@@ -39,10 +39,10 @@ describe('Landing & Login Page Unit and Integration Tests', () => {
     expect(screen.getByText('Remember for 30 days')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Login$/i })).toBeInTheDocument();
 
-    // Social and Quick Sign-In
-    expect(screen.getByText(/OR SIGN IN WITH/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Sign in with Google/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Sign in with GitHub/i })).toBeInTheDocument();
+    // OAuth buttons intentionally omitted from UI in this iteration
+    expect(screen.queryByText(/OR SIGN IN WITH/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Sign in with Google/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Sign in with GitHub/i })).not.toBeInTheDocument();
 
     // Signup navigation
     expect(screen.getByText(/Don't have an account\?/i)).toBeInTheDocument();
@@ -128,32 +128,6 @@ describe('Landing & Login Page Unit and Integration Tests', () => {
     await waitFor(() => {
       expect(handleLoginSuccess).toHaveBeenCalledWith('existing@company.org', 'Alex Morgan');
       expect(mockPush).toHaveBeenCalledWith('/');
-    });
-  });
-
-  it('supports social sign-in with Google and navigates to /onboarding', async () => {
-    const handleLoginSuccess = vi.fn();
-    render(<LandingLoginPage onLoginSuccess={handleLoginSuccess} />);
-
-    const googleButton = screen.getByRole('button', { name: /Sign in with Google/i });
-    fireEvent.click(googleButton);
-
-    await waitFor(() => {
-      expect(handleLoginSuccess).toHaveBeenCalledWith('dev-user@example.com', 'Alex Morgan');
-      expect(mockPush).toHaveBeenCalledWith('/onboarding');
-    });
-  });
-
-  it('supports social sign-in with GitHub and navigates to /onboarding', async () => {
-    const handleLoginSuccess = vi.fn();
-    render(<LandingLoginPage onLoginSuccess={handleLoginSuccess} />);
-
-    const githubButton = screen.getByRole('button', { name: /Sign in with GitHub/i });
-    fireEvent.click(githubButton);
-
-    await waitFor(() => {
-      expect(handleLoginSuccess).toHaveBeenCalledWith('github-dev@example.com', 'Alex Morgan');
-      expect(mockPush).toHaveBeenCalledWith('/onboarding');
     });
   });
 

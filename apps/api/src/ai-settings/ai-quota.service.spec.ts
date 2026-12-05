@@ -53,10 +53,10 @@ describe('AiQuotaService', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 
-  it('exempts ADMIN (neerajramachandran30@gmail.com) and PREMIUM users from Free limits', async () => {
+  it('exempts ADMIN and PREMIUM users from Free limits', async () => {
     mockPrisma.user.findUnique.mockResolvedValueOnce({
       id: 'admin-1',
-      email: 'neerajramachandran30@gmail.com',
+      email: 'admin@example.com',
       role: 'ADMIN',
       tier: 'FREE',
     });

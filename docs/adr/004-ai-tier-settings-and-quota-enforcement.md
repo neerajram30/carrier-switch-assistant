@@ -6,7 +6,7 @@ Accepted
 
 ## Context
 
-Career Switch Assistant supports two user tiers (`FREE` and `PREMIUM`) and designates `neerajramachandran30@gmail.com` as the system administrator (`ADMIN`) via the `/settings` console. Previously, `apps/api` read a single static `GEMINI_API_KEY` and `GEMINI_MODEL` environment variable across all users without distinguishing user plans or enforcing Free-tier usage limits.
+Career Switch Assistant supports two user tiers (`FREE` and `PREMIUM`) and designates configured system administrators (`ADMIN`, via `ADMIN_EMAIL` / `ADMIN_EMAILS` or database `role`) to manage `/settings`. Previously, `apps/api` read a single static `GEMINI_API_KEY` and `GEMINI_MODEL` environment variable across all users without distinguishing user plans or enforcing Free-tier usage limits.
 
 For AWS deployment, we evaluated two secret-storage options for tier-configured Gemini API keys:
 1. Storing each tier's Gemini API key directly in AWS Secrets Manager (`PutSecretValue` / `GetSecretValue` at runtime).

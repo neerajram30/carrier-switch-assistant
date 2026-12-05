@@ -13,7 +13,7 @@ import { AiSettingsModule } from './ai-settings/ai-settings.module.js';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: ['.env.local', '.env', 'apps/api/.env'],
+      envFilePath: ['.env.local', '../../.env.local', '.env', '../../.env', 'apps/api/.env'],
     }),
     PrismaModule,
     AuthModule,

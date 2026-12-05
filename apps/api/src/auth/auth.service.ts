@@ -7,11 +7,10 @@ import { ConfigService } from '@nestjs/config';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { isConfiguredAdminEmail } from '../common/auth/admin-config.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { OAuthSyncDto } from './dto/oauth-sync.dto.js';
-
-export const ADMIN_EMAIL = 'neerajramachandran30@gmail.com';
 
 export interface AuthTokenPayload {
   sub: string;
@@ -50,7 +49,10 @@ export class AuthService {
   }
 
   private resolveRole(email: string, dbRole?: string | null): 'admin' | 'user' {
-    if (dbRole === 'ADMIN' || email.trim().toLowerCase() === ADMIN_EMAIL) {
+    if (
+      dbRole === 'ADMIN' ||
+      isConfiguredAdminEmail(email, this.configService)
+    ) {
       return 'admin';
     }
     return 'user';
@@ -83,7 +85,9 @@ export class AuthService {
     try {
       return jwt.verify(token, this.getJwtSecret()) as AuthTokenPayload;
     } catch {
-      throw new UnauthorizedException('Invalid or expired authentication token');
+      throw new UnauthorizedException(
+        'Invalid or expired authentication token',
+      );
     }
   }
 
@@ -94,12 +98,14 @@ export class AuthService {
     });
 
     if (existing) {
-      throw new ConflictException('An account with this email address already exists');
+      throw new ConflictException(
+        'An account with this email address already exists',
+      );
     }
 
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(dto.password, salt);
-    const isAdmin = normalizedEmail === ADMIN_EMAIL;
+    const isAdmin = isConfiguredAdminEmail(normalizedEmail, this.configService);
 
     const user = await this.prisma.user.create({
       data: {
@@ -201,7 +207,10 @@ export class AuthService {
     });
 
     if (!user) {
-      const isAdmin = normalizedEmail === ADMIN_EMAIL;
+      const isAdmin = isConfiguredAdminEmail(
+        normalizedEmail,
+        this.configService,
+      );
       user = await this.prisma.user.create({
         data: {
           email: normalizedEmail,
@@ -240,4 +249,3 @@ export class AuthService {
     };
   }
 }
-

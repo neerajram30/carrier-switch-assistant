@@ -2,7 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { ADMIN_EMAIL, AiSettingsService } from './ai-settings.service.js';
+import { AiSettingsService } from './ai-settings.service.js';
 
 describe('AiSettingsService', () => {
   let service: AiSettingsService;
@@ -58,7 +58,7 @@ describe('AiSettingsService', () => {
     });
     vi.stubGlobal('fetch', mockFetch);
 
-    const saved = await service.upsertTierConfig(ADMIN_EMAIL, 'premium', {
+    const saved = await service.upsertTierConfig('admin@example.com', 'premium', {
       provider: 'gemini',
       modelId: 'gemini-2.5-pro',
       apiKey: 'AIzaSyPremiumSecretKey1234',
