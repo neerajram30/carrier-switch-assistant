@@ -18,6 +18,17 @@ import { getPrimaryAdminEmail } from '../common/auth/admin-config.js';
 export type LowercaseTier = 'free' | 'premium';
 export type PrismaTier = 'FREE' | 'PREMIUM';
 
+interface AiTierConfigRow {
+  tier: PrismaTier;
+  modelId: string;
+  apiKeyPreview: string | null;
+  encryptedApiKey: string | null;
+  encryptionIv: string | null;
+  encryptionTag: string | null;
+  validatedAt: Date | null;
+  latencyMs: number | null;
+}
+
 export interface SanitizedAiTierConfig {
   tier: LowercaseTier;
   provider: 'gemini';
@@ -183,8 +194,11 @@ export class AiSettingsService {
   }
 
   async getAdminConfigs(): Promise<Record<LowercaseTier, SanitizedAiTierConfig>> {
-    const rows = await this.prisma.aiTierConfig.findMany();
-    const byTier = new Map(rows.map((r) => [r.tier, r]));
+    const rows =
+      (await this.prisma.aiTierConfig.findMany()) as AiTierConfigRow[];
+    const byTier = new Map<PrismaTier, AiTierConfigRow>(
+      rows.map((r: AiTierConfigRow) => [r.tier, r]),
+    );
 
     return {
       free: this.toSanitized('FREE', byTier.get('FREE')),
