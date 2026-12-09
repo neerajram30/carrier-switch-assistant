@@ -166,6 +166,40 @@ describe('Landing & Login Page Unit and Integration Tests', () => {
       await waitFor(() => {
         expect(screen.getByText('Invalid email or password')).toBeInTheDocument();
       });
+      expect(screen.getByRole('button', { name: /^Login$/i })).not.toBeDisabled();
+      expect(mockPush).not.toHaveBeenCalled();
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  it('displays error and resets loading state when login API returns 500', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn().mockResolvedValueOnce({
+      ok: false,
+      status: 500,
+      json: async () => ({ statusCode: 500, message: 'Internal server error' }),
+    });
+
+    try {
+      render(<LandingLoginPage />);
+
+      fireEvent.change(screen.getByPlaceholderText('Enter your email'), {
+        target: { value: 'user@example.com' },
+      });
+      fireEvent.change(screen.getByPlaceholderText('Enter your password'), {
+        target: { value: 'somePassword' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /^Login$/i }));
+
+      await waitFor(() => {
+        expect(
+          screen.getByText('Server error while signing in. Please try again.'),
+        ).toBeInTheDocument();
+      });
+      const loginBtn = screen.getByRole('button', { name: /^Login$/i });
+      expect(loginBtn).not.toBeDisabled();
+      expect(screen.queryByText(/Logging in\.\.\./i)).not.toBeInTheDocument();
       expect(mockPush).not.toHaveBeenCalled();
     } finally {
       global.fetch = originalFetch;

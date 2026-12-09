@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { useSession } from 'next-auth/react';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { Heading } from '@astryxdesign/core/Heading';
@@ -26,6 +27,7 @@ import {
 } from 'lucide-react';
 
 import { InternalPageLayout } from '@/features/navigation/InternalPageLayout';
+import { getAuthHeaders } from '@/lib/auth-headers';
 import { readClientCache, writeClientCache } from '@/lib/client-cache';
 import { TrackRoadmapSkeleton } from './TrackRoadmapSkeleton';
 
@@ -80,6 +82,9 @@ interface CachedTrackPayload {
 }
 
 export function TrackRoadmapPage() {
+  const { data: session, status } = useSession();
+  const sessionUserId = session?.user?.id ?? undefined;
+  const sessionApiToken = session?.user?.apiToken ?? undefined;
   const searchParams = useSearchParams();
   const paramRoadmapId = searchParams?.get('roadmapId') || null;
   const initialCacheKey = `track:${paramRoadmapId || 'default'}`;
@@ -130,18 +135,37 @@ export function TrackRoadmapPage() {
   const [syncTrigger, setSyncTrigger] = useState<number>(0);
 
   useEffect(() => {
+    if (status === 'authenticated' && session?.user) {
+      try {
+        if (session.user.id) {
+          localStorage.setItem('csa_user_id', session.user.id);
+        }
+        if (session.user.apiToken) {
+          localStorage.setItem('csa_auth_token', session.user.apiToken);
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, [session, status]);
+
+  useEffect(() => {
+    if (status === 'loading') {
+      return;
+    }
+
     let isMounted = true;
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 8000);
 
     async function loadTrackData() {
       try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+        const apiUrl = (
+          process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'
+        ).replace(/\/+$/, '');
         const query = activeRoadmapId ? `?roadmapId=${encodeURIComponent(activeRoadmapId)}` : '';
         const res = await fetch(`${apiUrl}/api/v1/roadmap${query}`, {
-          headers: {
-            'x-user-id': '00000000-0000-0000-0000-000000000001',
-          },
+          headers: getAuthHeaders(sessionUserId, sessionApiToken),
           signal: controller.signal,
         });
 
@@ -236,7 +260,7 @@ export function TrackRoadmapPage() {
       clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [activeRoadmapId, syncTrigger]);
+  }, [activeRoadmapId, syncTrigger, status, sessionUserId, sessionApiToken]);
 
   // Keep session cache synchronized after task/milestone completion toggles
   useEffect(() => {
@@ -317,13 +341,12 @@ export function TrackRoadmapPage() {
     );
 
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const apiUrl = (
+        process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'
+      ).replace(/\/+$/, '');
       const res = await fetch(`${apiUrl}/api/v1/roadmap/milestones/${milestoneId}/toggle`, {
         method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-user-id': '00000000-0000-0000-0000-000000000001',
-        },
+        headers: getAuthHeaders(sessionUserId, sessionApiToken),
       });
 
       if (res.ok) {
@@ -364,15 +387,14 @@ export function TrackRoadmapPage() {
     );
 
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const apiUrl = (
+        process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'
+      ).replace(/\/+$/, '');
       const res = await fetch(
         `${apiUrl}/api/v1/roadmap/milestones/${milestoneId}/tasks/${taskId}/toggle`,
         {
           method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-user-id': '00000000-0000-0000-0000-000000000001',
-          },
+          headers: getAuthHeaders(sessionUserId, sessionApiToken),
         },
       );
 

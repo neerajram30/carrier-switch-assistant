@@ -24,7 +24,9 @@ export default function LandingLoginPage({
     setIsSubmitting(true);
     setErrorMessage(null);
 
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+    const apiUrl = (
+      process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'
+    ).replace(/\/+$/, '');
     let authenticatedUser = { name: targetName, email: targetEmail };
     let isExistingUser = false;
 
@@ -36,13 +38,19 @@ export default function LandingLoginPage({
       });
 
       if (!res.ok) {
-        if (res.status === 401 || res.status === 400) {
-          const data = await res.json().catch(() => ({}));
-          const msg = data.message || 'Invalid email or password';
-          setErrorMessage(Array.isArray(msg) ? msg[0] : msg);
-          setIsSubmitting(false);
-          return;
-        }
+        const data = await res.json().catch(() => ({}));
+        const rawMsg = Array.isArray(data.message) ? data.message[0] : data.message;
+        const fallbackMsg =
+          res.status === 401 || res.status === 400
+            ? 'Invalid email or password'
+            : 'Unable to sign in right now. Please try again.';
+        setErrorMessage(
+          res.status >= 500
+            ? 'Server error while signing in. Please try again.'
+            : rawMsg || fallbackMsg,
+        );
+        setIsSubmitting(false);
+        return;
       } else {
         const data = await res.json().catch(() => ({}));
         const authToken = data.accessToken || data.token;
@@ -87,7 +95,12 @@ export default function LandingLoginPage({
         }
       }
     } catch {
-      // Graceful fallback when API is offline or in mock dev mode
+      if (process.env.NODE_ENV === 'production') {
+        setErrorMessage('Unable to connect to authentication server. Please try again.');
+        setIsSubmitting(false);
+        return;
+      }
+      // Graceful fallback when API is offline in local development/test mode
     }
 
     if (!isExistingUser) {
@@ -136,6 +149,7 @@ export default function LandingLoginPage({
 
     // Micro-delay for smooth transition feel
     setTimeout(() => {
+      setIsSubmitting(false);
       if (isExistingUser) {
         router.push('/');
       } else {

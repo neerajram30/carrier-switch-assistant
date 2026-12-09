@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useSession } from 'next-auth/react';
 import { TrackRoadmapPage } from './TrackRoadmapPage';
 
 const mockPush = vi.fn();
@@ -327,6 +328,68 @@ describe('TrackRoadmapPage', () => {
       expect(
         screen.getByRole('button', { name: /Retry Synchronization/i }),
       ).toBeInTheDocument();
+    });
+  });
+
+  it('sends Authorization Bearer token from NextAuth session on roadmap load and task toggle', async () => {
+    localStorage.clear();
+    vi.mocked(useSession).mockReturnValue({
+      data: {
+        user: {
+          id: 'user-prod-99',
+          name: 'Prod User',
+          email: 'prod@example.com',
+          apiToken: 'prod-jwt-token-xyz',
+        },
+        expires: '2099-01-01',
+      },
+      status: 'authenticated',
+      update: vi.fn(),
+    });
+
+    vi.mocked(global.fetch)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => mockRoadmapData,
+      } as unknown as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          milestone: { id: 'm-1', isCompleted: false },
+          progressPercent: 66,
+        }),
+      } as unknown as Response);
+
+    render(<TrackRoadmapPage />);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/roadmap'),
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            Authorization: 'Bearer prod-jwt-token-xyz',
+            'x-user-id': 'user-prod-99',
+          }),
+        }),
+      );
+    });
+
+    const taskCheckbox = await screen.findByLabelText(
+      'Toggle Day 2: Raft Consensus Protocol & Leader Election',
+    );
+    fireEvent.click(taskCheckbox);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/roadmap/milestones/m-1/tasks/d2/toggle'),
+        expect.objectContaining({
+          method: 'PATCH',
+          headers: expect.objectContaining({
+            Authorization: 'Bearer prod-jwt-token-xyz',
+            'x-user-id': 'user-prod-99',
+          }),
+        }),
+      );
     });
   });
 });

@@ -24,7 +24,9 @@ export default function SignupPage({ onSignupSuccess }: SignupPageProps) {
     setIsSubmitting(true);
     setErrorMessage(null);
 
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+    const apiUrl = (
+      process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'
+    ).replace(/\/+$/, '');
 
     try {
       const res = await fetch(`${apiUrl}/api/v1/auth/register`, {
@@ -38,18 +40,19 @@ export default function SignupPage({ onSignupSuccess }: SignupPageProps) {
       });
 
       if (!res.ok) {
-        if (res.status === 409 || res.status === 400) {
-          const errorData = await res.json().catch(() => ({}));
-          const msg = errorData.message || (res.status === 409 ? 'An account with this email already exists' : 'Failed to create account');
-          setErrorMessage(Array.isArray(msg) ? msg[0] : msg);
-          setIsSubmitting(false);
-          return;
-        }
-        if (process.env.NODE_ENV === 'production') {
-          setErrorMessage('Unable to connect to authentication server. Please try again.');
-          setIsSubmitting(false);
-          return;
-        }
+        const errorData = await res.json().catch(() => ({}));
+        const rawMsg = Array.isArray(errorData.message)
+          ? errorData.message[0]
+          : errorData.message;
+        const fallbackMsg =
+          res.status === 409
+            ? 'An account with this email already exists'
+            : res.status >= 500
+              ? 'Server error while creating account. Please try again.'
+              : 'Failed to create account';
+        setErrorMessage(res.status >= 500 ? fallbackMsg : rawMsg || fallbackMsg);
+        setIsSubmitting(false);
+        return;
       }
 
       const data = await res.json().catch(() => ({}));
@@ -81,6 +84,11 @@ export default function SignupPage({ onSignupSuccess }: SignupPageProps) {
         // ignore in test or offline mode
       }
     } catch {
+      if (process.env.NODE_ENV === 'production') {
+        setErrorMessage('Unable to connect to authentication server. Please try again.');
+        setIsSubmitting(false);
+        return;
+      }
       // In development or when API is unreachable, fall back gracefully
     }
 
@@ -104,6 +112,7 @@ export default function SignupPage({ onSignupSuccess }: SignupPageProps) {
     }
 
     setTimeout(() => {
+      setIsSubmitting(false);
       router.push('/onboarding');
     }, 280);
   };

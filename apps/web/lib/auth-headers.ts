@@ -25,7 +25,10 @@ export function resolveEffectiveUserId(explicitUserId?: string): string {
   return explicitUserId || DEFAULT_DEV_USER_ID;
 }
 
-export function getAuthHeaders(explicitUserId?: string): Record<string, string> {
+export function getAuthHeaders(
+  explicitUserId?: string,
+  explicitToken?: string,
+): Record<string, string> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
@@ -35,15 +38,17 @@ export function getAuthHeaders(explicitUserId?: string): Record<string, string> 
     headers['x-user-id'] = effectiveUserId;
   }
 
-  if (typeof window !== 'undefined') {
+  let token = explicitToken?.trim() || '';
+  if (!token && typeof window !== 'undefined') {
     try {
-      const token = localStorage.getItem('csa_auth_token');
-      if (token && token.trim()) {
-        headers['Authorization'] = `Bearer ${token.trim()}`;
-      }
+      token = localStorage.getItem('csa_auth_token')?.trim() || '';
     } catch {
       // ignore
     }
+  }
+
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
   }
 
   return headers;

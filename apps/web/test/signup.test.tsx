@@ -143,5 +143,45 @@ describe('SignupPage Unit and Integration Tests', () => {
       expect(mockPush).toHaveBeenCalledWith('/onboarding');
     });
   });
+
+  it('displays error and resets loading state when signup API returns 500', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn().mockResolvedValueOnce({
+      ok: false,
+      status: 500,
+      json: async () => ({ statusCode: 500, message: 'Internal server error' }),
+    });
+
+    try {
+      render(<SignupPage />);
+
+      fireEvent.change(screen.getByPlaceholderText('Enter your full name'), {
+        target: { value: 'Jane Doe' },
+      });
+      fireEvent.change(screen.getByPlaceholderText('Enter your email'), {
+        target: { value: 'jane@example.com' },
+      });
+      fireEvent.change(screen.getByPlaceholderText('Create password (min. 8 chars)'), {
+        target: { value: 'superSecure123' },
+      });
+      fireEvent.change(screen.getByPlaceholderText('Confirm password'), {
+        target: { value: 'superSecure123' },
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /Create account/i }));
+
+      await waitFor(() => {
+        expect(
+          screen.getByText('Server error while creating account. Please try again.'),
+        ).toBeInTheDocument();
+      });
+      expect(
+        screen.getByRole('button', { name: /Create account/i }),
+      ).not.toBeDisabled();
+      expect(mockPush).not.toHaveBeenCalled();
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
 });
 

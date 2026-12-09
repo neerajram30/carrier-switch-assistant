@@ -4,6 +4,10 @@ import {
   Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import {
+  evaluateRoadmapQuality,
+  type RoadmapQualityReport,
+} from './roadmap-quality.evaluator.js';
 
 export interface DailyTaskTemplate {
   id: string;
@@ -72,9 +76,10 @@ Output strictly a valid JSON object with the key "milestones" matching this exac
 
 STRICT RULES:
 1. Every sprint MUST contain exactly 5 daily tasks.
-2. Ground the tasks in real production software engineering principles, toolings, and paradigms.
-3. Bridge the candidate's existing skills with the target role's critical competencies.
-4. DO NOT return markdown fences like \`\`\`json. Output ONLY raw parseable JSON.
+2. Ground the tasks in real production software engineering principles, toolings, and paradigms, with concrete hands-on actionItem deliverables.
+3. Explicitly cover every skill listed in Identified Competency Bridge Skills across the daily tasks, and avoid basic introductory lessons on the candidate's Existing Verified Skills.
+4. Ensure all 25 daily task titles are unique and specific (no generic placeholders).
+5. DO NOT return markdown fences like \`\`\`json. Output ONLY raw parseable JSON.
 `;
 
 const PATHS_GENERATION_SYSTEM_PROMPT = `
@@ -166,6 +171,103 @@ Target Destination Role:
 Generate a comprehensive, realistic, 10-week curriculum (5 sprints of 5 daily tasks each) addressing this transition.
 `;
 
+    let lastError: Error | null = null;
+    let bestCandidate: {
+      sprints: MilestoneSprintTemplate[];
+      report: RoadmapQualityReport;
+      modelName: string;
+    } | null = null;
+
+    for (const modelName of candidateModels) {
+      try {
+        const initialSprints = await this.fetchAndNormalizeRoadmap(
+          modelName,
+          activeApiKey,
+          promptText,
+          params.targetRole,
+        );
+        const initialReport = evaluateRoadmapQuality(initialSprints, {
+          targetRole: params.targetRole,
+          bridgeSkills: params.bridgeSkills,
+          currentSkills: params.currentSkills,
+        });
+
+        if (initialReport.passed) {
+          this.logQualitySuccess(params.targetRole, modelName, initialReport);
+          return initialSprints;
+        }
+
+        this.logger.warn(
+          `Roadmap quality check failed on ${modelName} (score=${initialReport.score}): ${initialReport.issues.join(' | ')}. Running 1 targeted repair attempt...`,
+        );
+
+        if (!bestCandidate || initialReport.score > bestCandidate.report.score) {
+          bestCandidate = {
+            sprints: initialSprints,
+            report: initialReport,
+            modelName,
+          };
+        }
+
+        const repairPrompt = this.buildQualityRepairPrompt(
+          promptText,
+          initialReport,
+        );
+        const repairedSprints = await this.fetchAndNormalizeRoadmap(
+          modelName,
+          activeApiKey,
+          repairPrompt,
+          params.targetRole,
+        );
+        const repairedReport = evaluateRoadmapQuality(repairedSprints, {
+          targetRole: params.targetRole,
+          bridgeSkills: params.bridgeSkills,
+          currentSkills: params.currentSkills,
+        });
+
+        if (repairedReport.passed) {
+          this.logQualitySuccess(params.targetRole, modelName, repairedReport);
+          return repairedSprints;
+        }
+
+        if (repairedReport.score > bestCandidate.report.score) {
+          bestCandidate = {
+            sprints: repairedSprints,
+            report: repairedReport,
+            modelName,
+          };
+        }
+      } catch (err: unknown) {
+        lastError = err as Error;
+        this.logger.warn(
+          `Roadmap generation attempt with model ${modelName} failed: ${(err as Error)?.message}. Trying next candidate...`,
+        );
+      }
+    }
+
+    if (bestCandidate && bestCandidate.report.totalTasks >= 5) {
+      this.logger.warn(
+        `Returning highest-scoring roadmap for "${params.targetRole}" from ${bestCandidate.modelName} despite quality warnings (score=${bestCandidate.report.score}): ${bestCandidate.report.issues.join(' | ')}`,
+      );
+      return bestCandidate.sprints;
+    }
+
+    // No fallback data: surface the real error directly to maintain transparency
+    throw new BadGatewayException(
+      `AI roadmap generation failed: ${lastError?.message || 'Unable to connect to Gemini API'}. Please check your connection and retry.`,
+    );
+  }
+
+  private async fetchAndNormalizeRoadmap(
+    modelName: string,
+    apiKey: string,
+    promptText: string,
+    targetRole: string,
+  ): Promise<MilestoneSprintTemplate[]> {
+    this.logger.log(
+      `Generating dynamic roadmap for "${targetRole}" using model ${modelName}...`,
+    );
+
     const requestBody = {
       systemInstruction: {
         parts: [{ text: ROADMAP_GENERATION_SYSTEM_PROMPT }],
@@ -182,97 +284,105 @@ Generate a comprehensive, realistic, 10-week curriculum (5 sprints of 5 daily ta
       },
     };
 
-    let lastError: Error | null = null;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      modelName,
+    )}:generateContent`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      body: JSON.stringify(requestBody),
+      signal: AbortSignal.timeout(25000),
+    });
 
-    for (const modelName of candidateModels) {
-      try {
-        this.logger.log(
-          `Generating dynamic roadmap for "${params.targetRole}" using model ${modelName}...`,
-        );
-
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-          modelName,
-        )}:generateContent`;
-        const response = await fetch(url, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': activeApiKey,
-          },
-          body: JSON.stringify(requestBody),
-          signal: AbortSignal.timeout(25000),
-        });
-
-        if (!response.ok) {
-          const errBody = await response.text().catch(() => '');
-          throw new Error(
-            `Gemini API HTTP ${response.status} (${response.statusText}): ${errBody}`,
-          );
-        }
-
-        const data = await response.json();
-        const rawContent = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-
-        if (!rawContent) {
-          throw new Error(
-            `Gemini API returned an empty response (finishReason: ${data?.candidates?.[0]?.finishReason || 'UNKNOWN'})`,
-          );
-        }
-
-        const parsed = JSON.parse(rawContent.trim());
-        const milestones = parsed.milestones;
-
-        if (!Array.isArray(milestones) || milestones.length === 0) {
-          throw new Error(
-            'LLM response did not contain a valid milestones array.',
-          );
-        }
-
-        // Validate and clean structure
-        const validatedSprints: MilestoneSprintTemplate[] = milestones.map(
-          (m: any, sprintIdx: number) => {
-            const rawDaily = Array.isArray(m.dailyTasks) ? m.dailyTasks : [];
-            const dailyTasks: DailyTaskTemplate[] = rawDaily.map(
-              (d: any, dIdx: number) => ({
-                id: d.id || `d${dIdx + 1}`,
-                dayNumber: typeof d.dayNumber === 'number' ? d.dayNumber : dIdx + 1,
-                dayLabel: d.dayLabel || `Day ${dIdx + 1}`,
-                title: d.title || `Day ${dIdx + 1} Deep Dive`,
-                learningFocus: d.learningFocus || d.title || '',
-                actionItem: d.actionItem || 'Complete hands-on engineering lab challenge.',
-                duration: d.duration || '2.5 hrs',
-                isCompleted: false,
-              }),
-            );
-
-            return {
-              weekRange: m.weekRange || `Week ${sprintIdx * 2 + 1} - ${sprintIdx * 2 + 2}`,
-              title: m.title || `Sprint ${sprintIdx + 1}`,
-              description: m.description || '',
-              category: m.category || 'Architecture',
-              duration: m.duration || '15 hrs',
-              dailyTasks,
-            };
-          },
-        );
-
-        this.logger.log(
-          `Successfully generated dynamic roadmap for "${params.targetRole}" with ${validatedSprints.length} sprints using ${modelName}.`,
-        );
-
-        return validatedSprints;
-      } catch (err: unknown) {
-        lastError = err as Error;
-        this.logger.warn(
-          `Roadmap generation attempt with model ${modelName} failed: ${(err as Error)?.message}. Trying next candidate...`,
-        );
-      }
+    if (!response.ok) {
+      const errBody = await response.text().catch(() => '');
+      throw new Error(
+        `Gemini API HTTP ${response.status} (${response.statusText}): ${errBody}`,
+      );
     }
 
-    // No fallback data: surface the real error directly to maintain transparency
-    throw new BadGatewayException(
-      `AI roadmap generation failed: ${lastError?.message || 'Unable to connect to Gemini API'}. Please check your connection and retry.`,
+    const data = await response.json();
+    const rawContent = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+
+    if (!rawContent) {
+      throw new Error(
+        `Gemini API returned an empty response (finishReason: ${data?.candidates?.[0]?.finishReason || 'UNKNOWN'})`,
+      );
+    }
+
+    const parsed = JSON.parse(rawContent.trim());
+    const milestones = parsed.milestones;
+
+    if (!Array.isArray(milestones) || milestones.length === 0) {
+      throw new Error(
+        'LLM response did not contain a valid milestones array.',
+      );
+    }
+
+    return milestones.map((m: any, sprintIdx: number) => {
+      const rawDaily = Array.isArray(m.dailyTasks) ? m.dailyTasks : [];
+      const dailyTasks: DailyTaskTemplate[] = rawDaily.map(
+        (d: any, dIdx: number) => ({
+          id: d.id || `d${dIdx + 1}`,
+          dayNumber: typeof d.dayNumber === 'number' ? d.dayNumber : dIdx + 1,
+          dayLabel: d.dayLabel || `Day ${dIdx + 1}`,
+          title: d.title || `Day ${dIdx + 1} Deep Dive`,
+          learningFocus: d.learningFocus || d.title || '',
+          actionItem:
+            d.actionItem || 'Complete hands-on engineering lab challenge.',
+          duration: d.duration || '2.5 hrs',
+          isCompleted: false,
+        }),
+      );
+
+      return {
+        weekRange:
+          m.weekRange || `Week ${sprintIdx * 2 + 1} - ${sprintIdx * 2 + 2}`,
+        title: m.title || `Sprint ${sprintIdx + 1}`,
+        description: m.description || '',
+        category: m.category || 'Architecture',
+        duration: m.duration || '15 hrs',
+        dailyTasks,
+      };
+    });
+  }
+
+  private buildQualityRepairPrompt(
+    originalPrompt: string,
+    report: RoadmapQualityReport,
+  ): string {
+    const repairNotes = [
+      ...report.issues,
+      ...report.warnings,
+      report.missingBridgeSkills.length > 0
+        ? `Must explicitly include hands-on tasks covering: ${report.missingBridgeSkills.join(', ')}.`
+        : '',
+    ]
+      .filter(Boolean)
+      .map((line) => `- ${line}`)
+      .join('\n');
+
+    return `${originalPrompt}\n\nQUALITY REPAIR INSTRUCTIONS (fix every item below):\n${repairNotes}\nEnsure 5 sprints with 5 unique, concrete, hands-on daily tasks each (25 total).`;
+  }
+
+  private logQualitySuccess(
+    targetRole: string,
+    modelName: string,
+    report: RoadmapQualityReport,
+  ): void {
+    const coveragePct = Math.round(report.bridgeSkillCoverage * 100);
+    const actionablePct = Math.round(report.actionableRatio * 100);
+    this.logger.log(
+      `Generated roadmap for "${targetRole}" with ${report.sprintCount} sprints / ${report.totalTasks} tasks via ${modelName} (qualityScore=${report.score}, bridgeCoverage=${coveragePct}%, actionable=${actionablePct}%).`,
     );
+    if (report.warnings.length > 0) {
+      this.logger.debug(
+        `Roadmap quality notes for "${targetRole}": ${report.warnings.join(' | ')}`,
+      );
+    }
   }
 
   /**
