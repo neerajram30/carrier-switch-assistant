@@ -65,6 +65,8 @@ Feature modules should initially include authentication, profiles, target roles,
 6. As users complete tasks or projects, the API records progress and recomputes readiness indicators.
 7. If Redis and the background worker are adopted, Redis will cache frequently read data and coordinate asynchronous tasks; PostgreSQL remains the source of truth.
 
+Exploring paths and tracking roadmaps share the latest generation status through `GET /api/v1/roadmap/generation`. PostgreSQL allows one active generation per career profile and stores its drafting and saving stages. The API records completion in the same transaction that saves the roadmap and selected target. Generation currently runs within the selection request. Explore and Track poll the status while open.
+
 ## 5. AI flow
 
 1. The user requests an action such as roadmap generation, resume feedback, or interview-question practice.

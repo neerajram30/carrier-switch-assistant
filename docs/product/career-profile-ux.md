@@ -118,6 +118,18 @@ flowchart TD
 
 ---
 
+## Recalibrating With a New Resume
+
+When returning users recalibrate with a new resume, they can keep their existing roadmaps, selected target, and progress, or clear their roadmaps, task progress, activity, and selected target. Clearing removes the saved roadmaps permanently. The choice takes effect when the profile update succeeds. A failed save leaves the existing profile and roadmaps in place.
+
+---
+
+## Learning in Track
+
+Each daily task includes quick tutorial links. Track matches task topics to official guides and offers a topic search when a guide is unavailable. Each two-week sprint shows one mini-project per week with a deliverable and a way to verify it. For existing roadmaps, Track builds weekly projects from the saved tasks and keeps their completion history.
+
+---
+
 ## Direct Manual Entry Path
 
 - Readily accessible from the initial entry screen via: *"Enter details manually"* or *"I don't have a resume"*.

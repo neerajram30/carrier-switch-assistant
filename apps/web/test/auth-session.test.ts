@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { NextRequest } from "next/server";
 import { authConfig } from "../auth.config";
+import { resolveUserRole } from "../lib/admin";
+import proxy from "../proxy";
 
 interface AuthUser {
   id: string;
@@ -246,31 +249,42 @@ describe("NextAuth JWT Session Management & Security", () => {
     });
   });
 
+  it("ignores public administrator email hints when assigning roles", () => {
+    vi.stubEnv("NEXT_PUBLIC_ADMIN_EMAIL", "public-hint@example.com");
+    vi.stubEnv("NEXT_PUBLIC_ADMIN_EMAILS", "second-public-hint@example.com");
+    try {
+      expect(resolveUserRole("public-hint@example.com")).toBe("user");
+      expect(resolveUserRole("second-public-hint@example.com")).toBe("user");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   describe("Route Protection & Security Enforcement", () => {
-    const isProtected = (pathname: string) => {
-      return (
-        pathname.startsWith("/onboarding") ||
-        pathname.startsWith("/explore") ||
-        pathname.startsWith("/track") ||
-        pathname.startsWith("/experience") ||
-        pathname.startsWith("/settings")
-      );
-    };
+    it.each(["/onboarding", "/explore", "/track", "/experience"])(
+      "redirects signed-out visitors from %s to login",
+      (pathname) => {
+        const response = proxy(new NextRequest(`http://localhost${pathname}`));
+        expect(response.headers.get("location")).toBe(
+          `http://localhost/login?callbackUrl=${encodeURIComponent(pathname)}`,
+        );
+      },
+    );
 
-    it("identifies internal career planning routes as protected", () => {
-      expect(isProtected("/onboarding")).toBe(true);
-      expect(isProtected("/explore")).toBe(true);
-      expect(isProtected("/track")).toBe(true);
-      expect(isProtected("/experience")).toBe(true);
-      expect(isProtected("/settings")).toBe(true);
-    });
+    it.each(["/", "/login", "/signup", "/status", "/api/auth/signin"])(
+      "passes %s through the proxy",
+      (pathname) => {
+        const response = proxy(new NextRequest(`http://localhost${pathname}`));
+        expect(response.headers.get("x-middleware-next")).toBe("1");
+      },
+    );
 
-    it("allows root and public routes through proxy for dynamic or public handling", () => {
-      expect(isProtected("/")).toBe(false);
-      expect(isProtected("/login")).toBe(false);
-      expect(isProtected("/signup")).toBe(false);
-      expect(isProtected("/status")).toBe(false);
-      expect(isProtected("/api/auth/signin")).toBe(false);
-    });
+    it.each(["/settings", "/dashboard/settings"])(
+      "lets %s enforce administrator access in the route",
+      (pathname) => {
+        const response = proxy(new NextRequest(`http://localhost${pathname}`));
+        expect(response.headers.get("x-middleware-next")).toBe("1");
+      },
+    );
   });
 });

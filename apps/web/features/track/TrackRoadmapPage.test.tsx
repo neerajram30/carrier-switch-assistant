@@ -1,7 +1,13 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSession } from 'next-auth/react';
 import { TrackRoadmapPage } from './TrackRoadmapPage';
+import { useRoadmapGeneration, type RoadmapGeneration } from './useRoadmapGeneration';
+
+vi.mock('./useRoadmapGeneration', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./useRoadmapGeneration')>(),
+  useRoadmapGeneration: vi.fn(),
+}));
 
 const mockPush = vi.fn();
 
@@ -94,6 +100,7 @@ describe('TrackRoadmapPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     sessionStorage.clear();
+    vi.mocked(useRoadmapGeneration).mockReturnValue({ generation: null, refresh: vi.fn() });
     // Reset global fetch mock
     global.fetch = vi.fn();
   });
@@ -115,6 +122,45 @@ describe('TrackRoadmapPage', () => {
     expect(
       screen.getByText('Explore & Select Career Path'),
     ).toBeInTheDocument();
+  });
+
+  it('shows the real generation stages and refreshes the roadmap list after completion', async () => {
+    const generation: RoadmapGeneration = {
+      id: 'generation',
+      pathId: 'new-path',
+      targetRole: 'Platform Engineer',
+      status: 'GENERATING',
+      roadmapId: null,
+    };
+    const refresh = vi.fn();
+    vi.mocked(useRoadmapGeneration).mockReturnValue({ generation, refresh });
+    vi.mocked(global.fetch).mockResolvedValue({
+      ok: true,
+      json: async () => mockRoadmapData,
+    } as Response);
+
+    const { rerender } = render(<TrackRoadmapPage />);
+    expect(screen.getByText('Building your roadmap')).toBeInTheDocument();
+    expect(screen.getByText('Platform Engineer')).toBeInTheDocument();
+    expect(screen.getByText('Drafting sprints and tasks')).toHaveAttribute('aria-current', 'step');
+    await screen.findByText('Distributed Systems & Consensus Fundamentals');
+
+    vi.mocked(useRoadmapGeneration).mockReturnValue({
+      generation: { ...generation, status: 'SAVING' }, refresh,
+    });
+    rerender(<TrackRoadmapPage />);
+    expect(screen.getByText('Saving your roadmap')).toHaveAttribute('aria-current', 'step');
+
+    const beforeCompletion = vi.mocked(global.fetch).mock.calls.length;
+    vi.mocked(useRoadmapGeneration).mockReturnValue({
+      generation: { ...generation, status: 'COMPLETED', roadmapId: 'rm-2' }, refresh,
+    });
+    rerender(<TrackRoadmapPage />);
+    expect(screen.getByText('Roadmap ready')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open new roadmap' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(vi.mocked(global.fetch).mock.calls.length).toBeGreaterThan(beforeCompletion);
+    });
   });
 
   it('loads roadmap from API and displays milestones and daily tasks', async () => {
@@ -154,6 +200,64 @@ describe('TrackRoadmapPage', () => {
     expect(
       screen.getByText('Study consistency models and network partition scenarios.'),
     ).toBeInTheDocument();
+  });
+
+  it('adds weekly projects and tutorial searches to a previously saved sprint', async () => {
+    vi.mocked(global.fetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => mockRoadmapData,
+    } as Response);
+
+    render(<TrackRoadmapPage />);
+    const projects = await screen.findByRole('region', { name: 'Weekly mini-projects' });
+    expect(within(projects).getByText('Week 1')).toBeInTheDocument();
+    expect(within(projects).getByText('Week 2')).toBeInTheDocument();
+    expect(within(projects).getByText(/Draft a short engineering RFC/)).toBeInTheDocument();
+
+    const searches = screen.getAllByRole('link', { name: /Search for a tutorial/ });
+    expect(searches).toHaveLength(2);
+    expect(new URL(searches[0].getAttribute('href')!).searchParams.get('q'))
+      .toBe('CAP Theorem & PACELC Trade-off Deep Dive tutorial');
+  });
+
+  it('shows saved project details and topic-specific learning links', async () => {
+    const first = mockRoadmapData.milestones[0];
+    vi.mocked(global.fetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        ...mockRoadmapData,
+        milestones: [{
+          ...first,
+          weekRange: 'Week 3 - 4',
+          dailyTasks: [{ ...first.dailyTasks[0], title: 'VPC Peering vs. AWS Transit Gateway' }],
+          weeklyProjects: [
+            {
+              title: 'Design a two-VPC network',
+              brief: 'Draw the routes between two private networks.',
+              deliverable: 'A network diagram and route table.',
+              successCheck: 'Only the intended subnets can exchange traffic.',
+            },
+            {
+              title: 'Add a third VPC',
+              brief: 'Extend your design to a hub and spoke.',
+              deliverable: 'A revised diagram and a decision record.',
+              successCheck: 'The shared services VPC stays reachable from both spokes.',
+            },
+          ],
+        }],
+      }),
+    } as Response);
+
+    render(<TrackRoadmapPage />);
+    const projects = await screen.findByRole('region', { name: 'Weekly mini-projects' });
+    expect(within(projects).getByText('Week 3')).toBeInTheDocument();
+    expect(within(projects).getByText('Week 4')).toBeInTheDocument();
+    expect(within(projects).getByText('A network diagram and route table.')).toBeInTheDocument();
+    expect(within(projects).getByText('Only the intended subnets can exchange traffic.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /AWS Transit Gateway walkthrough/ }))
+      .toHaveAttribute('href', expect.stringContaining('docs.aws.amazon.com/vpc/latest/tgw/'));
+    expect(screen.getByRole('link', { name: /AWS VPC peering guide/ }))
+      .toHaveAttribute('rel', 'noopener noreferrer');
   });
 
   it('toggles individual daily tasks and calls the API endpoint', async () => {

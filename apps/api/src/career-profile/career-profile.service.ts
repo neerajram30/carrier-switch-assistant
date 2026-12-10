@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { CreateCareerProfileDto } from './dto/create-career-profile.dto.js';
 import { UpdateCareerProfileDto } from './dto/update-career-profile.dto.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -88,9 +89,19 @@ export class CareerProfileService {
   async update(userId: string, dto: UpdateCareerProfileDto) {
     // Ensure profile exists first
     await this.findByUserId(userId);
+    const { roadmapAction, ...profile } = dto;
+    const data = profile as Prisma.CareerProfileUpdateInput;
+
+    if (roadmapAction === 'keep') {
+      delete data.targetRole;
+    } else if (roadmapAction === 'clear') {
+      data.targetRole = null;
+      data.roadmaps = { deleteMany: {} };
+    }
+
     const updated = await this.prisma.careerProfile.update({
       where: { userId },
-      data: dto as any,
+      data,
     });
     return this.serializeProfile(updated);
   }

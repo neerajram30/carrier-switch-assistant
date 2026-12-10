@@ -13,6 +13,13 @@ function createGeminiJsonResponse(
     description: `Architectural deep dive into ${topic}.`,
     category: 'Systems',
     duration: '15 hrs',
+    weeklyProjects: ['Build', 'Extend'].map((verb) => ({
+      title: ` ${verb} a ${topic} demo `,
+      brief: 'Combine the labs from the week.',
+      deliverable: 'Commit the example and its README.',
+      successCheck: 'The documented demo succeeds on a clean checkout.',
+      url: 'https://example.com/untrusted',
+    })),
     dailyTasks: Array.from({ length: 5 }, (_, dIdx) => ({
       id: `d${dIdx + 1}`,
       dayNumber: dIdx + 1,
@@ -92,6 +99,13 @@ describe('DynamicRoadmapGeneratorService', () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(sprints).toHaveLength(5);
     expect(sprints[0].dailyTasks).toHaveLength(5);
+    expect(sprints[0].weeklyProjects).toHaveLength(2);
+    expect(sprints[0].weeklyProjects?.[0]).toEqual({
+      title: 'Build a Terraform IaC demo',
+      brief: 'Combine the labs from the week.',
+      deliverable: 'Commit the example and its README.',
+      successCheck: 'The documented demo succeeds on a clean checkout.',
+    });
   });
 
   it('runs 1 targeted quality-repair retry when attempt 1 misses required bridgeSkills', async () => {

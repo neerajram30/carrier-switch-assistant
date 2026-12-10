@@ -91,6 +91,7 @@ model CareerProfile {
 
   user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   roadmaps          Roadmap[]
+  roadmapGeneration RoadmapGeneration?
 
   @@map("career_profiles")
 }
@@ -102,6 +103,7 @@ model Roadmap {
   estimatedMonths Int                @default(6)
   progressPercent Int                @default(0)
   milestones      RoadmapMilestone[]
+  generation      RoadmapGeneration?
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
 
@@ -109,6 +111,28 @@ model Roadmap {
 
   @@index([careerProfileId])
   @@map("roadmaps")
+}
+
+enum RoadmapGenerationStatus {
+  GENERATING
+  SAVING
+  COMPLETED
+  FAILED
+}
+
+model RoadmapGeneration {
+  id              String                  @id
+  careerProfileId String                  @unique
+  pathId          String
+  targetRole      String
+  status          RoadmapGenerationStatus
+  roadmapId       String?                 @unique
+  updatedAt       DateTime                @updatedAt
+
+  careerProfile CareerProfile @relation(fields: [careerProfileId], references: [id], onDelete: Cascade)
+  roadmap       Roadmap?      @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
+
+  @@map("roadmap_generations")
 }
 
 model RoadmapMilestone {

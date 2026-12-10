@@ -29,6 +29,9 @@ import {
 import { InternalPageLayout } from '@/features/navigation/InternalPageLayout';
 import { getAuthHeaders } from '@/lib/auth-headers';
 import { readClientCache, writeClientCache } from '@/lib/client-cache';
+import { TaskTutorials, WeeklyMiniProjects, type WeeklyProject } from './RoadmapLearning';
+import { RoadmapGenerationProgress } from './RoadmapGenerationProgress';
+import { isGeneratingRoadmap, useRoadmapGeneration } from './useRoadmapGeneration';
 import { TrackRoadmapSkeleton } from './TrackRoadmapSkeleton';
 
 export interface DailyTask {
@@ -52,6 +55,7 @@ export interface TrackMilestone {
   completed: boolean;
   category: string;
   dailyTasks: DailyTask[];
+  weeklyProjects?: WeeklyProject[];
 }
 
 export interface ActiveRoadmapSummary {
@@ -72,6 +76,7 @@ interface ApiMilestone {
   completed?: boolean;
   category?: string;
   dailyTasks?: DailyTask[];
+  weeklyProjects?: WeeklyProject[];
 }
 
 interface CachedTrackPayload {
@@ -83,6 +88,9 @@ interface CachedTrackPayload {
 
 export function TrackRoadmapPage() {
   const { data: session, status } = useSession();
+  const { generation } = useRoadmapGeneration();
+  const generatingRoadmap = isGeneratingRoadmap(generation);
+  const completedGenerationId = generation?.status === 'COMPLETED' ? generation.id : null;
   const sessionUserId = session?.user?.id ?? undefined;
   const sessionApiToken = session?.user?.apiToken ?? undefined;
   const searchParams = useSearchParams();
@@ -204,6 +212,7 @@ export function TrackRoadmapPage() {
               completed: Boolean(m.isCompleted ?? m.completed),
               category: m.category || 'Architecture',
               dailyTasks: Array.isArray(m.dailyTasks) ? m.dailyTasks : [],
+              weeklyProjects: m.weeklyProjects,
             }));
 
             setMilestones(mapped);
@@ -260,7 +269,7 @@ export function TrackRoadmapPage() {
       clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [activeRoadmapId, syncTrigger, status, sessionUserId, sessionApiToken]);
+  }, [activeRoadmapId, completedGenerationId, syncTrigger, status, sessionUserId, sessionApiToken]);
 
   // Keep session cache synchronized after task/milestone completion toggles
   useEffect(() => {
@@ -455,6 +464,14 @@ export function TrackRoadmapPage() {
       }.`}
       current="track"
     >
+      {generation && (
+        <RoadmapGenerationProgress
+          generation={generation}
+          activeRoadmapId={activeRoadmapId}
+          onOpenRoadmap={handleSwitchRoadmap}
+        />
+      )}
+
       {/* LOADING SKELETON STATE */}
       {loading && !fetchError && <TrackRoadmapSkeleton />}
 
@@ -529,7 +546,7 @@ export function TrackRoadmapPage() {
       )}
 
       {/* EMPTY STATE */}
-      {!loading && !fetchError && !hasSelectedPath && milestones.length === 0 && (
+      {!loading && !fetchError && !generatingRoadmap && !hasSelectedPath && milestones.length === 0 && (
         <Card
           variant="default"
           elevation="low"
@@ -1101,6 +1118,10 @@ export function TrackRoadmapPage() {
             {filteredMilestones.map((milestone) => {
               const isExpanded = Boolean(expandedMilestones[milestone.id]);
               const mTasks = milestone.dailyTasks || [];
+              const firstWeek = milestone.week.match(/\bweek\s+(\d+)/i)?.[1];
+              const startWeek = firstWeek
+                ? Number(firstWeek)
+                : milestones.indexOf(milestone) * 2 + 1;
               const mCompletedTasks = mTasks.filter((t) => t.isCompleted).length;
               const mProgress =
                 mTasks.length > 0
@@ -1337,6 +1358,12 @@ export function TrackRoadmapPage() {
                         {milestone.description}
                       </Text>
 
+                      <WeeklyMiniProjects
+                        startWeek={startWeek}
+                        projects={milestone.weeklyProjects}
+                        tasks={mTasks}
+                      />
+
                       {/* Daily Task List Header */}
                       <div
                         style={{
@@ -1510,7 +1537,7 @@ export function TrackRoadmapPage() {
                                 style={{
                                   display: 'grid',
                                   gridTemplateColumns:
-                                    'repeat(auto-fit, minmax(280px, 1fr))',
+                                    'repeat(auto-fit, minmax(min(100%, 280px), 1fr))',
                                   gap: 10,
                                   marginTop: 2,
                                 }}
@@ -1611,6 +1638,10 @@ export function TrackRoadmapPage() {
                                   </span>
                                 </div>
                               </div>
+                              <TaskTutorials
+                                title={task.title}
+                                learningFocus={task.learningFocus}
+                              />
                             </div>
                           </div>
                         ))}

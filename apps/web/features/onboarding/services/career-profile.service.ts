@@ -1,4 +1,8 @@
-import type { CareerProfileApiResponse, CareerProfileData } from "../types";
+import type {
+  CareerProfileApiResponse,
+  CareerProfileData,
+  RoadmapAction,
+} from "../types";
 import { getAuthHeaders, DEFAULT_DEV_USER_ID } from "@/lib/auth-headers";
 
 export const DEFAULT_API_URL =
@@ -101,7 +105,7 @@ export async function createCareerProfile(
 }
 
 export async function updateCareerProfile(
-  data: Partial<CareerProfileData>,
+  data: Partial<CareerProfileData> & { roadmapAction?: RoadmapAction },
   apiUrl = DEFAULT_API_URL,
   userId = DEFAULT_DEV_USER_ID,
 ): Promise<CareerProfileApiResponse> {
@@ -138,6 +142,10 @@ export async function updateCareerProfile(
     payload.suggestedPaths = data.suggestedPaths;
   }
 
+  if (data.roadmapAction) {
+    payload.roadmapAction = data.roadmapAction;
+  }
+
   const response = await fetch(`${apiUrl}/api/v1/career-profile`, {
     method: "PUT",
     headers: getAuthHeaders(userId),
@@ -156,12 +164,12 @@ export async function updateCareerProfile(
 }
 
 export async function saveCareerProfile(
-  data: CareerProfileData,
+  data: CareerProfileData & { roadmapAction?: RoadmapAction },
   isExisting: boolean,
   apiUrl = DEFAULT_API_URL,
   userId = DEFAULT_DEV_USER_ID,
 ): Promise<CareerProfileApiResponse> {
-  if (isExisting) {
+  if (isExisting || data.roadmapAction) {
     return updateCareerProfile(data, apiUrl, userId);
   }
 

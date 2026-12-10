@@ -306,18 +306,6 @@ export function ExtractedDataReviewStep({
       education,
     };
 
-    // Store in session storage so dashboard immediately picks up these exact values
-    if (typeof window !== "undefined") {
-      try {
-        sessionStorage.setItem(
-          "csa_career_profile",
-          JSON.stringify(confirmedProfile),
-        );
-      } catch {
-        // Ignore fallback
-      }
-    }
-
     await onConfirm(confirmedProfile, fullReviewedData);
   };
 

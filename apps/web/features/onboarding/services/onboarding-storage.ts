@@ -1,4 +1,5 @@
-import type { ExtractedCareerData } from '../types';
+import { invalidateClientCache } from '@/lib/client-cache';
+import type { CareerProfileData, ExtractedCareerData, RoadmapAction } from '../types';
 
 const STORAGE_KEY = 'csa_extracted_resume_data';
 
@@ -39,4 +40,23 @@ export function clearExtractedDataFromStorage(): void {
   } catch {
     // Ignore error
   }
+}
+
+export function refreshSavedResumeProfile(
+  profile: CareerProfileData,
+  roadmapAction?: RoadmapAction,
+): void {
+  try {
+    sessionStorage.setItem('csa_career_profile', JSON.stringify(profile));
+    if (roadmapAction === 'clear') {
+      sessionStorage.removeItem('csa_active_roadmap_id');
+    }
+  } catch {
+    // The profile is already saved on the server.
+  }
+
+  invalidateClientCache('experience:profile');
+  invalidateClientCache('dashboard');
+  invalidateClientCache('explore:paths');
+  invalidateClientCache('track:');
 }

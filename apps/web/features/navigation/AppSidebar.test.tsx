@@ -22,6 +22,7 @@ vi.mock("next/navigation", () => ({
 describe("AppSidebar", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(useSession).mockReset();
     mockPathname = "/experience";
     localStorage.clear();
     sessionStorage.clear();
@@ -39,19 +40,18 @@ describe("AppSidebar", () => {
     expect(screen.getByText("Track")).toBeInTheDocument();
     expect(screen.getByText("Profile")).toBeInTheDocument();
     expect(
-      screen.getByRole("navigation", { name: /Settings navigation/i }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Settings/i })).toHaveAttribute(
-      "href",
-      "/settings",
-    );
+      screen.queryByRole("navigation", { name: /Settings navigation/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Settings/i }),
+    ).not.toBeInTheDocument();
 
     // Verify shortcuts
     expect(screen.getByText("1")).toBeInTheDocument();
     expect(screen.getByText("2")).toBeInTheDocument();
     expect(screen.getByText("3")).toBeInTheDocument();
     expect(screen.getByText("4")).toBeInTheDocument();
-    expect(screen.getByText("5")).toBeInTheDocument();
+    expect(screen.queryByText("5")).not.toBeInTheDocument();
 
     // Non-admin user should not see Admin badge
     expect(screen.queryByText("Admin")).not.toBeInTheDocument();
@@ -88,8 +88,12 @@ describe("AppSidebar", () => {
 
     // Reference actions
     expect(within(menu).getByText("Upgrade")).toBeInTheDocument();
-    expect(within(menu).getByText("Settings")).toBeInTheDocument();
-    expect(within(menu).getByText("System Diagnostics")).toBeInTheDocument();
+    expect(within(menu).queryByText("Settings")).not.toBeInTheDocument();
+    expect(
+      within(menu).queryByText("System Diagnostics"),
+    ).not.toBeInTheDocument();
+    expect(within(menu).queryByText("Role")).not.toBeInTheDocument();
+    expect(within(menu).queryByText("Administrator")).not.toBeInTheDocument();
     expect(
       within(menu).getByRole("button", { name: /Log out/i }),
     ).toBeInTheDocument();
@@ -170,13 +174,12 @@ describe("AppSidebar", () => {
     fireEvent.keyDown(window, { key: "4" });
     expect(mockPush).toHaveBeenCalledWith("/experience");
 
-    // Press '5' to go to Settings (/settings)
     fireEvent.keyDown(window, { key: "5" });
-    expect(mockPush).toHaveBeenCalledWith("/settings");
+    expect(mockPush).not.toHaveBeenCalledWith("/settings");
   });
 
-  it("displays Admin badge and Administration section for admin users", () => {
-    vi.mocked(useSession).mockReturnValueOnce({
+  it("shows the administrator role, Settings links, and shortcut 5 for admins", () => {
+    vi.mocked(useSession).mockReturnValue({
       data: {
         user: {
           id: "admin-1",
@@ -194,37 +197,56 @@ describe("AppSidebar", () => {
 
     expect(screen.getByText("Administration")).toBeInTheDocument();
     expect(screen.getByText("Admin")).toBeInTheDocument();
+    const navigation = screen.getByRole("navigation", {
+      name: /Settings navigation/i,
+    });
+    expect(
+      within(navigation).getByRole("link", { name: /Settings/i }),
+    ).toHaveAttribute("href", "/settings");
+
+    fireEvent.click(screen.getByLabelText(/User Profile Menu/i));
+    const menu = screen.getByRole("menu");
+    expect(within(menu).getByRole("link", { name: "Settings" })).toHaveAttribute(
+      "href",
+      "/settings",
+    );
+    expect(within(menu).getByText("Role")).toBeInTheDocument();
+    expect(within(menu).getByText("Administrator")).toBeInTheDocument();
+    expect(
+      within(menu).queryByText("System Diagnostics"),
+    ).not.toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "5" });
+    expect(mockPush).toHaveBeenCalledWith("/settings");
   });
 
-  it("recognizes admin email configured via NEXT_PUBLIC_ADMIN_EMAIL", () => {
-    const previous = process.env.NEXT_PUBLIC_ADMIN_EMAIL;
-    process.env.NEXT_PUBLIC_ADMIN_EMAIL = "owner@example.com";
+  it("hides Settings from a premium user with a cached administrator email", () => {
+    localStorage.setItem(
+      "career_switch_user_profile",
+      JSON.stringify({ email: "owner@example.com" }),
+    );
+    vi.mocked(useSession).mockReturnValue({
+      data: {
+        user: { id: "user-2", role: "user", tier: "premium" },
+        expires: new Date(Date.now() + 86400000).toISOString(),
+      },
+      status: "authenticated",
+      update: vi.fn(),
+    });
 
-    try {
-      vi.mocked(useSession).mockReturnValueOnce({
-        data: {
-          user: {
-            id: "admin-2",
-            name: "Owner",
-            email: "owner@example.com",
-          },
-          expires: new Date(Date.now() + 86400000).toISOString(),
-        },
-        status: "authenticated",
-        update: vi.fn(),
-      });
+    render(<AppSidebar />);
 
-      render(<AppSidebar />);
-
-      expect(screen.getByText("Administration")).toBeInTheDocument();
-      expect(screen.getByText("Admin")).toBeInTheDocument();
-    } finally {
-      if (previous === undefined) {
-        delete process.env.NEXT_PUBLIC_ADMIN_EMAIL;
-      } else {
-        process.env.NEXT_PUBLIC_ADMIN_EMAIL = previous;
-      }
-    }
+    fireEvent.click(screen.getByLabelText(/User Profile Menu/i));
+    expect(screen.getByText("owner@example.com")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: /Settings navigation/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Administrator")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Settings/i }),
+    ).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "5" });
+    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it("does not trigger shortcut navigation when user is typing in an input", () => {

@@ -20,9 +20,11 @@ import {
   X,
 } from "lucide-react";
 import { ExtractedDataReviewStep } from "@/features/onboarding/components/ExtractedDataReviewStep";
+import { RoadmapRecalibrationChoice } from "@/features/onboarding/components/RoadmapRecalibrationChoice";
 import { saveCareerProfile } from "@/features/onboarding/services/career-profile.service";
 import {
   getExtractedDataFromStorage,
+  refreshSavedResumeProfile,
   saveExtractedDataToStorage,
 } from "@/features/onboarding/services/onboarding-storage";
 import {
@@ -34,6 +36,7 @@ import { fetchAiQuota, type UserQuotaStatus } from "@/lib/ai-quota";
 import type {
   CareerProfileData,
   ExtractedCareerData,
+  RoadmapAction,
 } from "@/features/onboarding/types";
 
 import { InternalPageLayout } from "@/features/navigation/InternalPageLayout";
@@ -92,6 +95,7 @@ export function EditExperiencePage({
   const [reuploadError, setReuploadError] = useState<string | null>(null);
   const [processedData, setProcessedData] =
     useState<ExtractedCareerData | null>(null);
+  const [roadmapAction, setRoadmapAction] = useState<RoadmapAction | null>(null);
   const [reuploadCount, setReuploadCount] = useState<number>(0);
   const [reuploadBannerMessage, setReuploadBannerMessage] = useState<
     string | null
@@ -296,22 +300,30 @@ export function EditExperiencePage({
     }
   };
 
+  const closeReuploadDialog = () => {
+    setIsReuploadDialogOpen(false);
+    setSelectedFile(null);
+    setProcessedData(null);
+    setRoadmapAction(null);
+    setReuploadError(null);
+  };
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Validate file extension
-    const isExtensionValid = /\.(pdf|docx|doc|txt)$/i.test(file.name);
-    if (!isExtensionValid) {
+    e.target.value = "";
+    setSelectedFile(null);
+    setProcessedData(null);
+    setRoadmapAction(null);
+
+    if (!/\.(pdf|docx)$/i.test(file.name)) {
       setReuploadError("Please upload a valid PDF or DOCX resume document.");
       return;
     }
 
-    // Validate size (10MB)
     if (file.size > 10 * 1024 * 1024) {
-      setReuploadError(
-        "File size exceeds 10MB limit. Please upload a smaller file.",
-      );
+      setReuploadError("File size exceeds 10MB limit. Please upload a smaller file.");
       return;
     }
 
@@ -322,107 +334,60 @@ export function EditExperiencePage({
     try {
       const uploadRes = await uploadFn(file);
       const processRes = await processFn(uploadRes.resumeId);
-
-      if (processRes && processRes.structuredData) {
-        setProcessedData(processRes.structuredData);
-      } else {
-        // Deterministic fallback from file name
-        setProcessedData({
-          name: file.name.replace(/\.[^/.]+$/, ""),
-          currentRole: "Software Engineer",
-          yearsOfExperience: 3,
-          skills: ["TypeScript", "React", "Node.js", "PostgreSQL"],
-          workExperience: [
-            {
-              id: "exp-reupload-1",
-              company: "Tech Corp",
-              role: "Software Engineer",
-              startDate: "2023",
-              endDate: "Present",
-              description:
-                "Developed modern web applications and microservices.",
-            },
-          ],
-          education: [],
-          projects: [],
-        });
+      if (!processRes.structuredData) {
+        throw new Error("No career details were extracted. Try another PDF or DOCX resume.");
       }
-    } catch {
-      // Deterministic safe fallback for offline mode
-      setProcessedData({
-        name: file.name.replace(/\.[^/.]+$/, ""),
-        currentRole: "Software Engineer",
-        yearsOfExperience: 3,
-        skills: ["TypeScript", "React", "Node.js", "PostgreSQL"],
-        workExperience: [
-          {
-            id: "exp-reupload-fallback",
-            company: "Tech Innovations",
-            role: "Software Engineer",
-            startDate: "2023",
-            endDate: "Present",
-            description: "Engineered web applications and cloud integrations.",
-          },
-        ],
-        education: [],
-        projects: [],
-      });
+      setProcessedData(processRes.structuredData);
+    } catch (error) {
+      setReuploadError(
+        error instanceof Error ? error.message : "Unable to process your resume. Please try again.",
+      );
     } finally {
       setIsProcessingResume(false);
     }
   };
 
   const handleConfirmReupload = async () => {
-    if (!processedData) return;
+    if (!processedData || !roadmapAction || isSaving) return;
 
     setIsSaving(true);
     setReuploadError(null);
 
-    const fullProfileToSave: CareerProfileData = {
+    const profile: CareerProfileData = {
       name: processedData.name || "Candidate",
       currentRole: processedData.currentRole || "Software Engineer",
-      yearsOfExperience: String(processedData.yearsOfExperience || 3),
-      skills: processedData.skills || [],
-      summary: processedData.summary || "",
-      targetRole: processedData.targetRole || "",
-      workExperience: processedData.workExperience || [],
-      education: processedData.education || [],
-      projects: processedData.projects || [],
-      suggestedPaths: undefined, // Clear so Explore Paths and Trackers recalculate
+      yearsOfExperience: String(processedData.yearsOfExperience ?? 3),
+      skills: processedData.skills,
+      summary: processedData.summary ?? "",
+      workExperience: processedData.workExperience,
+      education: processedData.education,
+      projects: processedData.projects,
+      suggestedPaths: processedData.suggestedPaths ?? [],
     };
 
-    if (typeof window !== "undefined") {
-      try {
-        sessionStorage.setItem(
-          "csa_career_profile",
-          JSON.stringify(fullProfileToSave),
-        );
-        saveExtractedDataToStorage(processedData);
-        sessionStorage.removeItem("csa_active_roadmap_id");
-      } catch {
-        // ignore
-      }
-    }
-
     try {
-      await saveProfileFn(fullProfileToSave, true);
-    } catch {
-      // ignore
-    } finally {
-      // Recreate experience section with new resume data
-      setExtractedData(processedData);
-      writeClientCache("experience:profile", processedData);
-      invalidateClientCache("dashboard");
-      invalidateClientCache("explore:paths");
-      invalidateClientCache("track:");
-      setReuploadCount((prev) => prev + 1);
-      setIsSaving(false);
-      setIsReuploadDialogOpen(false);
-      setSelectedFile(null);
-      setProcessedData(null);
-      setReuploadBannerMessage(
-        "Resume re-uploaded! Your experience section has been recreated with the new resume. Dashboard, Tracker, and Explore Paths have been refreshed.",
+      const saved = await saveProfileFn({ ...profile, roadmapAction }, true);
+      const updatedData = { ...processedData, targetRole: saved.targetRole };
+      refreshSavedResumeProfile(
+        { ...profile, targetRole: saved.targetRole ?? undefined },
+        roadmapAction,
       );
+      saveExtractedDataToStorage(updatedData);
+      setExtractedData(updatedData);
+      writeClientCache("experience:profile", updatedData);
+      setReuploadCount((prev) => prev + 1);
+      setReuploadBannerMessage(
+        roadmapAction === "keep"
+          ? "Profile updated. Your roadmaps and progress were kept."
+          : "Profile updated. Your roadmaps and progress were cleared.",
+      );
+      closeReuploadDialog();
+    } catch (error) {
+      setReuploadError(
+        error instanceof Error ? error.message : "Unable to save your profile. Please try again.",
+      );
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -672,7 +637,7 @@ export function EditExperiencePage({
               !isProcessingResume &&
               !isSaving
             ) {
-              setIsReuploadDialogOpen(false);
+              closeReuploadDialog();
             }
           }}
         >
@@ -683,6 +648,8 @@ export function EditExperiencePage({
               borderRadius: 16,
               maxWidth: 540,
               width: "100%",
+              maxHeight: "calc(100dvh - 32px)",
+              overflowY: "auto",
               padding: "clamp(16px, 4vw, 24px)",
               boxShadow:
                 "0 25px 50px -12px rgba(0, 0, 0, 0.9), 0 1px 1px 0 rgba(255, 255, 255, 0.05) inset",
@@ -732,7 +699,7 @@ export function EditExperiencePage({
 
               <button
                 type="button"
-                onClick={() => setIsReuploadDialogOpen(false)}
+                onClick={closeReuploadDialog}
                 disabled={isProcessingResume || isSaving}
                 aria-label="Close dialog"
                 style={{
@@ -772,13 +739,8 @@ export function EditExperiencePage({
                 style={{ color: "#ef4444", flexShrink: 0, marginTop: 2 }}
               />
               <div>
-                <span style={{ fontWeight: 600, color: "#f87171" }}>
-                  Notice:{" "}
-                </span>
-                If you re-upload your resume, all current experience details
-                will be cleared and new ones will be added from the uploaded
-                file. Your Dashboard, Roadmap Tracker, and Explore Paths will be
-                automatically recreated based on this new resume.
+                Saving replaces your profile details with information from this
+                resume. You can keep or clear your current roadmaps and progress.
               </div>
             </div>
 
@@ -827,6 +789,7 @@ export function EditExperiencePage({
             {/* Error Banner if any */}
             {reuploadError && (
               <div
+                role="alert"
                 style={{
                   padding: "8px 12px",
                   borderRadius: 6,
@@ -840,46 +803,23 @@ export function EditExperiencePage({
               </div>
             )}
 
-            {/* File Upload Selector Zone */}
-            <div
-              onClick={() => {
-                if (quotaStatus?.resumeExtractionsRemaining === 0) return;
-                fileInputRef.current?.click();
-              }}
-              style={{
-                border: "1.5px dashed var(--color-gunmetal, #1f2433)",
-                borderRadius: 12,
-                padding: "24px 16px",
-                textAlign: "center",
-                cursor:
-                  quotaStatus?.resumeExtractionsRemaining === 0
-                    ? "not-allowed"
-                    : isProcessingResume
-                      ? "wait"
-                      : "pointer",
-                opacity:
-                  quotaStatus?.resumeExtractionsRemaining === 0 ? 0.55 : 1,
-                background: "rgba(255, 255, 255, 0.02)",
-                transition: "all 0.2s ease",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                gap: 10,
-              }}
-              className="hover:border-indigo-500/50 hover:bg-white/[0.03]"
+            <input
+              ref={fileInputRef}
+              type="file"
+              data-testid="reupload-file-input"
+              aria-label="Upload new resume file"
+              disabled={isProcessingResume || isSaving || quotaStatus?.resumeExtractionsRemaining === 0}
+              accept=".pdf,.docx"
+              onChange={handleFileChange}
+              hidden
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isProcessingResume || isSaving || quotaStatus?.resumeExtractionsRemaining === 0}
+              className="flex w-full flex-col items-center gap-2.5 rounded-xl border border-dashed border-white/15 bg-white/[0.02] px-4 py-6 text-center hover:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <input
-                ref={fileInputRef}
-                type="file"
-                data-testid="reupload-file-input"
-                aria-label="Upload new resume file"
-                disabled={quotaStatus?.resumeExtractionsRemaining === 0}
-                accept=".pdf,.docx,.doc,.txt"
-                onChange={handleFileChange}
-                style={{ display: "none" }}
-              />
-
-              <div
+              <span
                 style={{
                   width: 42,
                   height: 42,
@@ -892,11 +832,12 @@ export function EditExperiencePage({
                 }}
               >
                 <UploadCloud size={22} />
-              </div>
+              </span>
 
-              <div>
-                <div
+              <span>
+                <span
                   style={{
+                    display: "block",
                     fontSize: "0.88rem",
                     fontWeight: 500,
                     color: "#ffffff",
@@ -904,19 +845,20 @@ export function EditExperiencePage({
                 >
                   {selectedFile
                     ? selectedFile.name
-                    : "Choose a resume file or drag & drop here"}
-                </div>
-                <div
+                    : "Choose a resume file"}
+                </span>
+                <span
                   style={{
+                    display: "block",
                     fontSize: "0.74rem",
                     color: "var(--color-muted-steel, #646e87)",
                     marginTop: 2,
                   }}
                 >
-                  Supports PDF, DOCX, or TXT up to 10MB
-                </div>
-              </div>
-            </div>
+                  Supports PDF or DOCX up to 10MB
+                </span>
+              </span>
+            </button>
 
             {/* Extraction Telemetry Status & Skeleton Loading */}
             {isProcessingResume && (
@@ -985,7 +927,7 @@ export function EditExperiencePage({
                     lineHeight: 1.4,
                   }}
                 >
-                  Target Role:{" "}
+                  Current role:{" "}
                   <strong style={{ color: "#ffffff" }}>
                     {processedData.currentRole}
                   </strong>{" "}
@@ -997,57 +939,29 @@ export function EditExperiencePage({
               </div>
             )}
 
-            {/* Footer Actions */}
-            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 w-full mt-2">
+            {processedData && !isProcessingResume && (
+              <RoadmapRecalibrationChoice
+                value={roadmapAction}
+                onChange={setRoadmapAction}
+                disabled={isSaving}
+              />
+            )}
+
+            <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
               <Button
                 label="Cancel"
                 variant="secondary"
                 size="sm"
-                onClick={() => {
-                  setIsReuploadDialogOpen(false);
-                  setSelectedFile(null);
-                  setProcessedData(null);
-                  setReuploadError(null);
-                }}
+                onClick={closeReuploadDialog}
                 isDisabled={isProcessingResume || isSaving}
               />
-
-              <button
-                type="button"
+              <Button
+                label={isSaving ? "Saving..." : "Save recalibrated profile"}
+                variant="primary"
+                size="sm"
                 onClick={handleConfirmReupload}
-                disabled={!processedData || isProcessingResume || isSaving}
-                aria-label="Confirm & Recreate Profile"
-                style={{
-                  background:
-                    !processedData || isProcessingResume || isSaving
-                      ? "#2e3347"
-                      : "linear-gradient(353deg, rgb(91, 99, 211) 17.51%, rgb(124, 135, 247) 183.08%)",
-                  color:
-                    !processedData || isProcessingResume || isSaving
-                      ? "#646e87"
-                      : "#ffffff",
-                  border: "none",
-                  borderRadius: 8,
-                  padding: "8px 18px",
-                  fontSize: "0.84rem",
-                  fontWeight: 500,
-                  cursor:
-                    !processedData || isProcessingResume || isSaving
-                      ? "not-allowed"
-                      : "pointer",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 6,
-                  transition: "all 0.15s ease",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                <span>
-                  {isSaving ? "Recreating..." : "Confirm & Recreate Profile"}
-                </span>
-                <CheckCircle2 size={15} />
-              </button>
+                isDisabled={!processedData || !roadmapAction || isProcessingResume || isSaving}
+              />
             </div>
           </div>
         </div>

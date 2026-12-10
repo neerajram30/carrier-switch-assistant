@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ReviewOnboardingPage from './ReviewOnboardingPage';
 import type { ExtractedCareerData } from '../types';
@@ -23,6 +23,11 @@ describe('ReviewOnboardingPage', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    sessionStorage.clear();
+    Object.defineProperties(HTMLDialogElement.prototype, {
+      showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
+      close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; } },
+    });
   });
 
   it('renders extracted data and confirms profile to dashboard', async () => {
@@ -41,6 +46,7 @@ describe('ReviewOnboardingPage', () => {
     render(
       <ReviewOnboardingPage
         initialData={mockInitialData}
+        getProfileFn={vi.fn().mockResolvedValue(null)}
         saveProfileFn={mockSaveProfile}
       />,
     );
@@ -69,6 +75,41 @@ describe('ReviewOnboardingPage', () => {
     expect(
       screen.getByText(/Career profile saved successfully!/i),
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    ['keep', 'Keep roadmaps and progress'],
+    ['clear', 'Clear roadmaps and progress'],
+  ] as const)('asks before recalibrating an existing profile and sends %s', async (action, label) => {
+    const storedProfile = JSON.stringify({ currentRole: 'Previous baseline' });
+    sessionStorage.setItem('csa_career_profile', storedProfile);
+    const saveProfile = vi.fn().mockResolvedValue({
+      targetRole: action === 'keep' ? 'Engineering Manager' : null,
+    });
+    render(
+      <ReviewOnboardingPage
+        initialData={mockInitialData}
+        getProfileFn={vi.fn().mockResolvedValue({ roadmaps: [{ id: 'existing-roadmap' }] })}
+        saveProfileFn={saveProfile}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Confirm & Save Profile/ }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Recalibrate career profile' });
+    const save = within(dialog).getByRole('button', { name: 'Save recalibrated profile' });
+    expect(save).toBeDisabled();
+    expect(saveProfile).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('csa_career_profile')).toBe(storedProfile);
+    fireEvent.click(within(dialog).getByRole('radio', { name: label }));
+    fireEvent.click(save);
+
+    await waitFor(() => {
+      expect(saveProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ currentRole: mockInitialData.currentRole, roadmapAction: action }),
+        true,
+      );
+      expect(mockPush).toHaveBeenCalledWith('/');
+    });
   });
 
   it('does not render manual entry button in review flow', () => {

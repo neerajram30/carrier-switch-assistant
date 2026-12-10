@@ -8,6 +8,7 @@ import {
   evaluateRoadmapQuality,
   type RoadmapQualityReport,
 } from './roadmap-quality.evaluator.js';
+import { normalizeWeeklyProjects, type WeeklyProject } from './weekly-projects.js';
 
 export interface DailyTaskTemplate {
   id: string;
@@ -28,6 +29,7 @@ export interface MilestoneSprintTemplate {
   category: string;
   duration: string;
   dailyTasks: DailyTaskTemplate[];
+  weeklyProjects?: WeeklyProject[];
 }
 
 export interface DynamicCareerPath {
@@ -56,6 +58,15 @@ Output strictly a valid JSON object with the key "milestones" matching this exac
       "description": "string (2-sentence strategic rationale covering architecture trade-offs)",
       "category": "string (e.g. 'Foundations', 'Systems', 'Cloud', 'Security', 'Capstone')",
       "duration": "string (e.g. '14 hrs')",
+      "weeklyProjects": [
+        {
+          "title": "string (name the artifact or outcome, up to 120 characters)",
+          "brief": "string (build a small project using the first three tasks of this sprint)",
+          "deliverable": "string (specific files, diagram, test, or demo the learner will produce)",
+          "successCheck": "string (concrete input and expected result or a measurable acceptance criterion)"
+        },
+        ... exactly one more project for the next week using the last two tasks
+      ],
       "dailyTasks": [
         {
           "id": "d1",
@@ -76,10 +87,12 @@ Output strictly a valid JSON object with the key "milestones" matching this exac
 
 STRICT RULES:
 1. Every sprint MUST contain exactly 5 daily tasks.
-2. Ground the tasks in real production software engineering principles, toolings, and paradigms, with concrete hands-on actionItem deliverables.
+2. Give each actionItem a specific exercise, an artifact to produce, and a quick way to check the result. Use local tooling or a sandbox where practical.
 3. Explicitly cover every skill listed in Identified Competency Bridge Skills across the daily tasks, and avoid basic introductory lessons on the candidate's Existing Verified Skills.
 4. Ensure all 25 daily task titles are unique and specific (no generic placeholders).
-5. DO NOT return markdown fences like \`\`\`json. Output ONLY raw parseable JSON.
+5. Include exactly two weeklyProjects per sprint in chronological order. Each project combines the week's tasks into one small deliverable. Week 2 can extend Week 1's artifact.
+6. Keep project briefs under 480 characters and deliverables and success checks under 320 characters each. Do not include links.
+7. DO NOT return markdown fences like \`\`\`json. Output ONLY raw parseable JSON.
 `;
 
 const PATHS_GENERATION_SYSTEM_PROMPT = `
@@ -343,6 +356,7 @@ Generate a comprehensive, realistic, 10-week curriculum (5 sprints of 5 daily ta
         category: m.category || 'Architecture',
         duration: m.duration || '15 hrs',
         dailyTasks,
+        weeklyProjects: normalizeWeeklyProjects(m.weeklyProjects),
       };
     });
   }
@@ -362,7 +376,7 @@ Generate a comprehensive, realistic, 10-week curriculum (5 sprints of 5 daily ta
       .map((line) => `- ${line}`)
       .join('\n');
 
-    return `${originalPrompt}\n\nQUALITY REPAIR INSTRUCTIONS (fix every item below):\n${repairNotes}\nEnsure 5 sprints with 5 unique, concrete, hands-on daily tasks each (25 total).`;
+    return `${originalPrompt}\n\nQUALITY REPAIR INSTRUCTIONS (fix every item below):\n${repairNotes}\nEnsure 5 sprints with 5 unique, concrete, hands-on daily tasks each (25 total), plus two weekly mini-projects per sprint with concrete deliverables and success checks.`;
   }
 
   private logQualitySuccess(
