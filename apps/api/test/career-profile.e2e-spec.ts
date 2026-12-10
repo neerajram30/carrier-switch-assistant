@@ -241,5 +241,78 @@ describe('CareerProfile (e2e)', () => {
       });
       expect(updatedDbRecord?.targetRole).toBe(updatePayload.targetRole);
     });
+
+    it('applies the roadmap choice to the caller without affecting another user', async () => {
+      const otherUser = await prisma.user.create({
+        data: { email: `other-roadmap-owner-${testUserId}@example.com` },
+      });
+      try {
+        const otherProfile = await prisma.careerProfile.create({
+          data: { userId: otherUser.id, currentRole: 'Engineer', yearsOfExperience: 3 },
+        });
+        const profile = await prisma.careerProfile.update({
+          where: { userId: testUserId },
+          data: { targetRole: 'Cloud Engineer' },
+        });
+        const milestone = {
+          weekRange: 'Week 1',
+          title: 'Deploy an app',
+          description: 'Deploy a test app',
+          category: 'Foundations',
+          duration: '1 hr',
+          isCompleted: true,
+          completedAt: new Date(),
+        };
+        const [firstRoadmap, secondRoadmap, otherRoadmap] = await Promise.all(
+          [profile.id, profile.id, otherProfile.id].map((careerProfileId) =>
+            prisma.roadmap.create({
+              data: {
+                careerProfileId,
+                targetRole: 'Cloud Engineer',
+                progressPercent: 100,
+                milestones: { create: milestone },
+              },
+              include: { milestones: true },
+            }),
+          ),
+        );
+
+        await request(app.getHttpServer())
+          .put('/career-profile')
+          .set('x-user-id', testUserId)
+          .send({ roadmapAction: 'invalid' })
+          .expect(400);
+
+        const kept = await request(app.getHttpServer())
+          .put('/career-profile')
+          .set('x-user-id', testUserId)
+          .send({ roadmapAction: 'keep', currentRole: 'Staff Engineer', targetRole: 'New Goal' })
+          .expect(200);
+
+        expect(kept.body.targetRole).toBe('Cloud Engineer');
+        expect(await prisma.roadmap.findMany({
+          where: { careerProfileId: profile.id },
+          include: { milestones: true },
+        })).toEqual(expect.arrayContaining([firstRoadmap, secondRoadmap]));
+
+        const cleared = await request(app.getHttpServer())
+          .put('/career-profile')
+          .set('x-user-id', testUserId)
+          .send({ roadmapAction: 'clear', currentRole: 'Principal Engineer' })
+          .expect(200);
+
+        expect(cleared.body).toMatchObject({ currentRole: 'Principal Engineer', targetRole: null });
+        expect(await prisma.roadmap.count({ where: { careerProfileId: profile.id } })).toBe(0);
+        expect(await prisma.roadmapMilestone.count({
+          where: { roadmapId: { in: [firstRoadmap.id, secondRoadmap.id] } },
+        })).toBe(0);
+        expect(await prisma.roadmap.findUnique({
+          where: { id: otherRoadmap.id },
+          include: { milestones: true },
+        })).toEqual(otherRoadmap);
+      } finally {
+        await prisma.user.delete({ where: { id: otherUser.id } });
+      }
+    });
   });
 });

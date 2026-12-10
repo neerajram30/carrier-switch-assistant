@@ -24,7 +24,6 @@ import {
   User,
   X,
 } from "lucide-react";
-import { isAdminUser } from "@/lib/admin";
 import { invalidateClientCache } from "@/lib/client-cache";
 import { PanelLeftIcon } from "./PanelLeftIcon";
 import { useSidebar } from "./SidebarContext";
@@ -169,10 +168,7 @@ export function AppSidebar() {
   const displayImage = session?.user?.image || null;
   const firstInitial =
     (displayName || "Alex Morgan").trim().charAt(0).toUpperCase() || "A";
-  const isAdmin = isAdminUser({
-    email: displayEmail,
-    role: session?.user?.role,
-  });
+  const isAdmin = session?.user?.role === "admin";
   const userPlanLabel =
     session?.user?.tier === "premium" ? "Premium Plan" : "Free Plan";
 
@@ -190,9 +186,10 @@ export function AppSidebar() {
         return;
       }
 
-      const match = [...MAIN_NAV_ITEMS, SETTINGS_NAV_ITEM].find(
-        (item) => item.shortcut === e.key,
-      );
+      const match =
+        isAdmin && e.key === SETTINGS_NAV_ITEM.shortcut
+          ? SETTINGS_NAV_ITEM
+          : MAIN_NAV_ITEMS.find((item) => item.shortcut === e.key);
       if (match) {
         router.push(match.href);
       }
@@ -200,7 +197,7 @@ export function AppSidebar() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [router]);
+  }, [isAdmin, router]);
 
   // Click outside and Escape key to close user menu
   useEffect(() => {
@@ -522,38 +519,37 @@ export function AppSidebar() {
             })}
           </div>
 
-          {/* Settings Section */}
-          <nav
-            aria-label="Settings navigation"
-            style={{
-              borderTop: "1px solid var(--color-gunmetal, #1f2433)",
-              paddingTop: 12,
-              marginTop: 4,
-              display: "flex",
-              flexDirection: "column",
-              gap: 6,
-            }}
-          >
-            <div
+          {isAdmin && (
+            <nav
+              aria-label="Settings navigation"
               style={{
+                borderTop: "1px solid var(--color-gunmetal, #1f2433)",
+                paddingTop: 12,
+                marginTop: 4,
                 display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                padding: "0 8px 2px 8px",
+                flexDirection: "column",
+                gap: 6,
               }}
             >
-              <span
+              <div
                 style={{
-                  fontSize: "0.66rem",
-                  fontWeight: 600,
-                  color: "var(--color-muted-steel, #646e87)",
-                  letterSpacing: "0.08em",
-                  textTransform: "uppercase",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  padding: "0 8px 2px 8px",
                 }}
               >
-                {isAdmin ? "Administration" : "Workspace"}
-              </span>
-              {isAdmin && (
+                <span
+                  style={{
+                    fontSize: "0.66rem",
+                    fontWeight: 600,
+                    color: "var(--color-muted-steel, #646e87)",
+                    letterSpacing: "0.08em",
+                    textTransform: "uppercase",
+                  }}
+                >
+                  Administration
+                </span>
                 <span
                   style={{
                     fontSize: "0.62rem",
@@ -569,95 +565,95 @@ export function AppSidebar() {
                 >
                   Admin
                 </span>
-              )}
-            </div>
+              </div>
 
-            {(() => {
-              const active = isItemActive(SETTINGS_NAV_ITEM.href);
-              const hovered = hoveredId === SETTINGS_NAV_ITEM.id;
-              return (
-                <Link
-                  href={SETTINGS_NAV_ITEM.href}
-                  prefetch={false}
-                  onClick={() => {
-                    if (isMobile) close();
-                  }}
-                  onMouseEnter={() => setHoveredId(SETTINGS_NAV_ITEM.id)}
-                  onMouseLeave={() => setHoveredId(null)}
-                  style={{
-                    textDecoration: "none",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    padding: "9px 12px",
-                    borderRadius: 10,
-                    fontSize: "0.88rem",
-                    fontWeight: 500,
-                    letterSpacing: "-0.01em",
-                    color: active
-                      ? "var(--color-pure-white, #ffffff)"
-                      : hovered
-                        ? "var(--color-frost, #c9d3ee)"
-                        : "var(--color-muted-steel, #646e87)",
-                    background: active
-                      ? "var(--color-carbon-surface, #151621)"
-                      : hovered
-                        ? "rgba(21, 22, 33, 0.7)"
-                        : "transparent",
-                    border: active
-                      ? "1px solid var(--color-gunmetal, #1f2433)"
-                      : "1px solid transparent",
-                    boxShadow: active
-                      ? "var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)"
-                      : "none",
-                    transition: "all 0.15s ease",
-                    cursor: "pointer",
-                  }}
-                >
-                  <div
+              {(() => {
+                const active = isItemActive(SETTINGS_NAV_ITEM.href);
+                const hovered = hoveredId === SETTINGS_NAV_ITEM.id;
+                return (
+                  <Link
+                    href={SETTINGS_NAV_ITEM.href}
+                    prefetch={false}
+                    onClick={() => {
+                      if (isMobile) close();
+                    }}
+                    onMouseEnter={() => setHoveredId(SETTINGS_NAV_ITEM.id)}
+                    onMouseLeave={() => setHoveredId(null)}
                     style={{
+                      textDecoration: "none",
                       display: "flex",
                       alignItems: "center",
-                      gap: 10,
-                    }}
-                  >
-                    <span
-                      style={{
-                        color: active
-                          ? "var(--color-periwinkle-glow, #98a4f7)"
-                          : "var(--color-muted-steel, #646e87)",
-                        display: "flex",
-                        alignItems: "center",
-                      }}
-                    >
-                      {SETTINGS_NAV_ITEM.icon}
-                    </span>
-                    <span>{SETTINGS_NAV_ITEM.label}</span>
-                  </div>
-
-                  <span
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      width: 18,
-                      height: 18,
-                      borderRadius: 4,
-                      fontSize: "0.68rem",
+                      justifyContent: "space-between",
+                      padding: "9px 12px",
+                      borderRadius: 10,
+                      fontSize: "0.88rem",
                       fontWeight: 500,
+                      letterSpacing: "-0.01em",
                       color: active
                         ? "var(--color-pure-white, #ffffff)"
-                        : "var(--color-muted-steel, #646e87)",
-                      background: "var(--color-void-black, #0f101a)",
-                      border: "1px solid var(--color-gunmetal, #1f2433)",
+                        : hovered
+                          ? "var(--color-frost, #c9d3ee)"
+                          : "var(--color-muted-steel, #646e87)",
+                      background: active
+                        ? "var(--color-carbon-surface, #151621)"
+                        : hovered
+                          ? "rgba(21, 22, 33, 0.7)"
+                          : "transparent",
+                      border: active
+                        ? "1px solid var(--color-gunmetal, #1f2433)"
+                        : "1px solid transparent",
+                      boxShadow: active
+                        ? "var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)"
+                        : "none",
+                      transition: "all 0.15s ease",
+                      cursor: "pointer",
                     }}
                   >
-                    {SETTINGS_NAV_ITEM.shortcut}
-                  </span>
-                </Link>
-              );
-            })()}
-          </nav>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 10,
+                      }}
+                    >
+                      <span
+                        style={{
+                          color: active
+                            ? "var(--color-periwinkle-glow, #98a4f7)"
+                            : "var(--color-muted-steel, #646e87)",
+                          display: "flex",
+                          alignItems: "center",
+                        }}
+                      >
+                        {SETTINGS_NAV_ITEM.icon}
+                      </span>
+                      <span>{SETTINGS_NAV_ITEM.label}</span>
+                    </div>
+
+                    <span
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        width: 18,
+                        height: 18,
+                        borderRadius: 4,
+                        fontSize: "0.68rem",
+                        fontWeight: 500,
+                        color: active
+                          ? "var(--color-pure-white, #ffffff)"
+                          : "var(--color-muted-steel, #646e87)",
+                        background: "var(--color-void-black, #0f101a)",
+                        border: "1px solid var(--color-gunmetal, #1f2433)",
+                      }}
+                    >
+                      {SETTINGS_NAV_ITEM.shortcut}
+                    </span>
+                  </Link>
+                );
+              })()}
+            </nav>
+          )}
         </div>
 
         {/* Bottom Footer Section */}
@@ -856,8 +852,8 @@ export function AppSidebar() {
                       }}
                     >
                       {userProfile.currentRole
-                        ? `${userProfile.currentRole} · ${userPlanLabel}${isAdmin ? " · Admin" : ""}`
-                        : `${userPlanLabel}${isAdmin ? " · Admin" : " · 1 member"}`}
+                        ? `${userProfile.currentRole} · ${userPlanLabel}`
+                        : userPlanLabel}
                     </span>
                   </div>
                 </div>
@@ -886,45 +882,51 @@ export function AppSidebar() {
                     <span>Upgrade</span>
                   </Link>
 
-                  <Link
-                    href="/settings"
-                    onClick={() => setUserMenuOpen(false)}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 8,
-                      padding: "6px 8px",
-                      borderRadius: 6,
-                      fontSize: "0.78rem",
-                      color: "var(--color-frost, #c9d3ee)",
-                      textDecoration: "none",
-                      transition: "background 0.12s ease",
-                    }}
-                    className="hover:bg-white/[0.05]"
-                  >
-                    <Settings size={14} style={{ color: "#94a3b8" }} />
-                    <span>Settings</span>
-                  </Link>
+                  {isAdmin && (
+                    <>
+                      <Link
+                        href={SETTINGS_NAV_ITEM.href}
+                        prefetch={false}
+                        onClick={() => setUserMenuOpen(false)}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 8,
+                          padding: "6px 8px",
+                          borderRadius: 6,
+                          fontSize: "0.78rem",
+                          color: "var(--color-frost, #c9d3ee)",
+                          textDecoration: "none",
+                          transition: "background 0.12s ease",
+                        }}
+                        className="hover:bg-white/[0.05]"
+                      >
+                        <Settings size={14} style={{ color: "#94a3b8" }} />
+                        <span>Settings</span>
+                      </Link>
 
-                  <Link
-                    href="/status"
-                    onClick={() => setUserMenuOpen(false)}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 8,
-                      padding: "6px 8px",
-                      borderRadius: 6,
-                      fontSize: "0.78rem",
-                      color: "var(--color-frost, #c9d3ee)",
-                      textDecoration: "none",
-                      transition: "background 0.12s ease",
-                    }}
-                    className="hover:bg-white/[0.05]"
-                  >
-                    <ShieldCheck size={14} style={{ color: "#86efac" }} />
-                    <span>System Diagnostics</span>
-                  </Link>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 8,
+                          padding: "6px 8px",
+                          fontSize: "0.78rem",
+                          color: "var(--color-frost, #c9d3ee)",
+                        }}
+                      >
+                        <ShieldCheck
+                          size={14}
+                          aria-hidden="true"
+                          style={{ color: "var(--color-periwinkle-glow, #98a4f7)" }}
+                        />
+                        <span>Role</span>
+                        <span style={{ marginLeft: "auto", fontWeight: 500 }}>
+                          Administrator
+                        </span>
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 {/* Workspace / Account Section */}

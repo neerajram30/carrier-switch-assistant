@@ -116,7 +116,7 @@ Administrator access controls `/settings` (per-tier Google Gemini model selectio
 | `ADMIN_EMAILS` | `.env.local` or `apps/api/.env.local` | Optional comma-separated list of multiple admin emails. |
 | `ADMIN_NAME` | `.env.local` or `apps/api/.env.local` | Optional display name when seeding (defaults to `Workspace Admin`). |
 | `ADMIN_PASSWORD` | `.env.local` or `apps/api/.env.local` | Optional password hashed with bcrypt during `prisma:seed` for immediate `/login` access. |
-| `NEXT_PUBLIC_ADMIN_EMAIL` | `apps/web/.env.local` | Optional client-side hint for pre-login UI and admin restriction notices. |
+| `ADMIN_EMAIL` / `ADMIN_EMAILS` | `apps/web/.env.local` | Optional server-side settings for Auth.js. Match the API allowlist if configured. |
 
 ### Option A: Seed the admin user directly (`prisma:seed`)
 
@@ -144,4 +144,4 @@ If you prefer creating your account through the UI:
 2. Open `http://localhost:3000/signup` and register with `you@example.com`.
 3. New accounts whose email matches `ADMIN_EMAIL` or `ADMIN_EMAILS` are automatically persisted with `role = ADMIN` in PostgreSQL.
 
-Once logged in as an admin, the **Administration → Settings** section appears in the sidebar (`http://localhost:3000/settings`).
+Once logged in as an admin, the **Administration → Settings** section appears in the sidebar (`http://localhost:3000/settings`). Other visitors see the standard not-found page if they open the URL directly.

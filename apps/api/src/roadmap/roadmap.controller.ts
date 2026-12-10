@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   Param,
   Patch,
   Post,
@@ -49,6 +50,12 @@ export class RoadmapController {
       dto.title,
       dto.bridgeSkills,
     );
+  }
+
+  @Get('roadmap/generation')
+  @Header('Cache-Control', 'no-store')
+  async getGeneration(@CurrentUser('id') userId: string) {
+    return { generation: await this.roadmapService.getGeneration(userId) };
   }
 
   @Get('roadmap')

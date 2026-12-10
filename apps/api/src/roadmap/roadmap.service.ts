@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import {
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -8,11 +10,15 @@ import {
 import { AiQuotaService } from '../ai-settings/ai-quota.service.js';
 import { AiSettingsService } from '../ai-settings/ai-settings.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { normalizeWeeklyProjects, type WeeklyProject } from './weekly-projects.js';
 import {
   DailyTaskTemplate,
   DynamicCareerPath,
   DynamicRoadmapGeneratorService,
+  type MilestoneSprintTemplate,
 } from './dynamic-roadmap-generator.service.js';
+
+const GENERATION_TIMEOUT_MS = 10 * 60 * 1000;
 
 export interface DailyTask extends DailyTaskTemplate {}
 
@@ -114,7 +120,7 @@ export class RoadmapService {
     title?: string,
     bridgeSkills?: string[],
   ): Promise<HydratedRoadmapResponse> {
-    let profile = await this.prisma.careerProfile.findUnique({
+    const profile = await this.prisma.careerProfile.findUnique({
       where: { userId },
     });
 
@@ -147,60 +153,31 @@ export class RoadmapService {
     }
     const finalTargetTitle = targetTitle || pathId.replace(/-/g, ' ');
 
-    // Update CareerProfile active targetRole pointer
-    await this.prisma.careerProfile.update({
-      where: { id: profile.id },
-      data: { targetRole: finalTargetTitle },
-    });
+    const generationId = await this.claimGeneration(profile.id, pathId, finalTargetTitle);
+    let reserved = false;
+    let saved = false;
 
-    // Check if user ALREADY has a roadmap for this role (Multi-Roadmap Concurrency)
-    const existingRoadmap = await this.prisma.roadmap.findFirst({
-      where: {
-        careerProfileId: profile.id,
-        targetRole: { equals: finalTargetTitle, mode: 'insensitive' },
-      },
-      include: {
-        milestones: {
-          orderBy: { order: 'asc' },
+    try {
+      const milestonesInOrder = { orderBy: { order: 'asc' as const } };
+      const existingRoadmap = await this.prisma.roadmap.findFirst({
+        where: {
+          careerProfileId: profile.id,
+          targetRole: { equals: finalTargetTitle, mode: 'insensitive' },
         },
-      },
-    });
-
-    if (existingRoadmap) {
-      this.logger.log(
-        `User "${userId}" switched to existing active roadmap "${finalTargetTitle}" (${existingRoadmap.progressPercent}% complete).`,
-      );
-
-      const allRoadmaps = await this.prisma.roadmap.findMany({
-        where: { careerProfileId: profile.id },
-        orderBy: { createdAt: 'desc' },
-        include: { milestones: { orderBy: { order: 'asc' } } },
+        include: { milestones: milestonesInOrder },
       });
 
-      return {
-        ...existingRoadmap,
-        milestones: (existingRoadmap.milestones || []).map((m: any) =>
-          this.hydrateMilestone(m),
-        ),
-        roadmaps: allRoadmaps.map((r: any) => this.summarizeRoadmap(r)),
-        totalActive: allRoadmaps.length,
-      };
-    }
+      let templates: MilestoneSprintTemplate[] = [];
+      let modelId: string | undefined;
+      let tier: 'FREE' | 'PREMIUM' = 'FREE';
+      if (!existingRoadmap) {
+        const reservation = await this.aiQuotaService?.reserveRoadmapGeneration(userId);
+        reserved = reservation?.reserved ?? false;
+        tier = reservation?.tier ?? 'FREE';
+        const runtimeConfig = await this.aiSettingsService?.resolveRuntimeConfigForUser(userId);
+        modelId = runtimeConfig?.modelId;
 
-    // Enforce Free-tier roadmap generation quota before calling Gemini
-    const reservation = this.aiQuotaService
-      ? await this.aiQuotaService.reserveRoadmapGeneration(userId)
-      : { reserved: false, tier: 'FREE' as const, role: 'USER' as const };
-
-    const runtimeConfig = this.aiSettingsService
-      ? await this.aiSettingsService.resolveRuntimeConfigForUser(userId)
-      : undefined;
-
-    // Generate tailored dynamic curriculum via Gemini API (No hardcoded fallback!)
-    let milestoneTemplates;
-    try {
-      milestoneTemplates =
-        await this.dynamicRoadmapGenerator.generateRoadmapForRole({
+        templates = await this.dynamicRoadmapGenerator.generateRoadmapForRole({
           currentRole: profile.currentRole,
           yearsOfExperience: Number(profile.yearsOfExperience),
           currentSkills: profile.skills,
@@ -208,70 +185,122 @@ export class RoadmapService {
           bridgeSkills: detectedBridgeSkills,
           summary: profile.summary,
           apiKey: runtimeConfig?.apiKey,
-          modelId: runtimeConfig?.modelId,
+          modelId,
         });
-    } catch (err) {
-      if (reservation.reserved) {
-        await this.aiQuotaService?.refundRoadmapGeneration(userId);
+
+        await this.prisma.roadmapGeneration.update({
+          where: { id: generationId },
+          data: { status: 'SAVING' },
+        });
       }
-      throw err;
+
+      const roadmap = await this.prisma.$transaction(async (tx) => {
+        const result = existingRoadmap ?? await tx.roadmap.create({
+          data: {
+            careerProfileId: profile.id,
+            targetRole: finalTargetTitle,
+            estimatedMonths: 6,
+            progressPercent: 0,
+            milestones: {
+              create: templates.map((milestone, index) => ({
+                weekRange: milestone.weekRange,
+                title: milestone.title,
+                description: JSON.stringify({
+                  summary: milestone.description,
+                  dailyTasks: milestone.dailyTasks,
+                  weeklyProjects: milestone.weeklyProjects,
+                }),
+                category: milestone.category,
+                duration: milestone.duration,
+                isCompleted: false,
+                order: index + 1,
+              })),
+            },
+          },
+          include: { milestones: milestonesInOrder },
+        });
+        await tx.careerProfile.update({
+          where: { id: profile.id },
+          data: { targetRole: result.targetRole },
+        });
+        await tx.roadmapGeneration.update({
+          where: { id: generationId },
+          data: { status: 'COMPLETED', roadmapId: result.id },
+        });
+        return result;
+      });
+      saved = true;
+
+      if (!existingRoadmap) {
+        await this.aiQuotaService?.recordUsageEvent({
+          userId,
+          action: 'ROADMAP_GENERATION',
+          tier,
+          modelId: modelId || 'gemini-default',
+          status: 'SUCCEEDED',
+        });
+      }
+
+      const allRoadmaps = await this.prisma.roadmap.findMany({
+        where: { careerProfileId: profile.id },
+        orderBy: { createdAt: 'desc' },
+        include: { milestones: milestonesInOrder },
+      });
+
+      return {
+        ...roadmap,
+        milestones: roadmap.milestones.map((milestone) => this.hydrateMilestone(milestone)),
+        roadmaps: allRoadmaps.map((result) => this.summarizeRoadmap(result)),
+        totalActive: allRoadmaps.length,
+      };
+    } catch (error) {
+      if (!saved) {
+        try {
+          if (reserved) await this.aiQuotaService?.refundRoadmapGeneration(userId);
+        } finally {
+          await this.prisma.roadmapGeneration.updateMany({
+            where: { id: generationId },
+            data: { status: 'FAILED' },
+          });
+        }
+      }
+      throw error;
     }
+  }
 
-    await this.aiQuotaService?.recordUsageEvent({
-      userId,
-      action: 'ROADMAP_GENERATION',
-      tier: reservation.tier,
-      modelId: runtimeConfig?.modelId || 'gemini-default',
-      status: 'SUCCEEDED',
-    });
-
-    // Create fresh Roadmap record and seed dynamic milestones in PostgreSQL
-    const roadmap = await this.prisma.roadmap.create({
-      data: {
-        careerProfileId: profile.id,
-        targetRole: finalTargetTitle,
-        estimatedMonths: 6,
-        progressPercent: 0,
-        milestones: {
-          create: milestoneTemplates.map((m, index) => ({
-            weekRange: m.weekRange,
-            title: m.title,
-            description: JSON.stringify({
-              summary: m.description,
-              dailyTasks: m.dailyTasks,
-            }),
-            category: m.category,
-            duration: m.duration,
-            isCompleted: false,
-            order: index + 1,
-          })),
-        },
+  async getGeneration(userId: string) {
+    return this.prisma.roadmapGeneration.findFirst({
+      where: {
+        careerProfile: { userId },
+        updatedAt: { gte: new Date(Date.now() - GENERATION_TIMEOUT_MS) },
       },
-      include: {
-        milestones: {
-          orderBy: { order: 'asc' },
-        },
+      select: { id: true, pathId: true, targetRole: true, status: true, roadmapId: true },
+    });
+  }
+
+  private async claimGeneration(careerProfileId: string, pathId: string, targetRole: string) {
+    const id = randomUUID();
+    const data = { id, pathId, targetRole, status: 'GENERATING' as const, roadmapId: null };
+    const created = await this.prisma.roadmapGeneration.createMany({
+      data: { ...data, careerProfileId },
+      skipDuplicates: true,
+    });
+    if (created.count === 1) return id;
+
+    const claimed = await this.prisma.roadmapGeneration.updateMany({
+      where: {
+        careerProfileId,
+        OR: [
+          { status: { in: ['COMPLETED', 'FAILED'] } },
+          { updatedAt: { lt: new Date(Date.now() - GENERATION_TIMEOUT_MS) } },
+        ],
       },
+      data,
     });
-
-    this.logger.log(
-      `User "${userId}" generated new dynamic roadmap "${finalTargetTitle}" with ${roadmap?.milestones?.length || 0} milestones.`,
-    );
-
-    const allRoadmaps = await this.prisma.roadmap.findMany({
-      where: { careerProfileId: profile.id },
-      orderBy: { createdAt: 'desc' },
-      include: { milestones: { orderBy: { order: 'asc' } } },
-    });
-
-    return {
-      ...roadmap,
-      milestones: (roadmap.milestones || []).map((m: any) =>
-        this.hydrateMilestone(m),
-      ),
-      roadmaps: allRoadmaps.map((r: any) => this.summarizeRoadmap(r)),
-      totalActive: allRoadmaps.length,
-    };
+    if (claimed.count === 0) {
+      throw new ConflictException('A roadmap is already being generated. Wait for it to finish before starting another.');
+    }
+    return id;
   }
 
   /**
@@ -329,17 +358,19 @@ export class RoadmapService {
   }
 
   /**
-   * Hydrates a database milestone by parsing its daily tasks JSON.
+   * Restores daily tasks and weekly projects from the saved milestone content.
    */
   private hydrateMilestone(m: any) {
     let summary = m.description;
     let dailyTasks: DailyTask[] = [];
+    let weeklyProjects: WeeklyProject[] = [];
 
     try {
       const parsed = JSON.parse(m.description);
       if (parsed && Array.isArray(parsed.dailyTasks)) {
         summary = parsed.summary || m.description;
         dailyTasks = parsed.dailyTasks;
+        weeklyProjects = normalizeWeeklyProjects(parsed.weeklyProjects);
       }
     } catch {
       // Plain text description without micro-tasks
@@ -349,6 +380,7 @@ export class RoadmapService {
       ...m,
       description: summary,
       dailyTasks,
+      weeklyProjects,
     };
   }
 
@@ -411,6 +443,7 @@ export class RoadmapService {
         description: JSON.stringify({
           summary: hydrated.description,
           dailyTasks: updatedDailyTasks,
+          weeklyProjects: hydrated.weeklyProjects,
         }),
       },
     });
@@ -451,6 +484,7 @@ export class RoadmapService {
         ...updated,
         description: hydrated.description,
         dailyTasks: updatedDailyTasks,
+        weeklyProjects: hydrated.weeklyProjects,
       },
       progressPercent,
       completedCount: completedTasks,
@@ -508,6 +542,7 @@ export class RoadmapService {
         description: JSON.stringify({
           summary: hydrated.description,
           dailyTasks: updatedDailyTasks,
+          weeklyProjects: hydrated.weeklyProjects,
         }),
       },
     });
@@ -548,6 +583,7 @@ export class RoadmapService {
         ...updated,
         description: hydrated.description,
         dailyTasks: updatedDailyTasks,
+        weeklyProjects: hydrated.weeklyProjects,
       },
       progressPercent,
       completedCount: completedTasks,

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExplorePathsPage } from './ExplorePathsPage';
 
@@ -39,6 +39,10 @@ describe('ExplorePathsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     sessionStorage.clear();
+    Object.defineProperties(HTMLDialogElement.prototype, {
+      showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
+      close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; } },
+    });
     // Default to desktop viewport in tests unless overridden
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
@@ -101,50 +105,28 @@ describe('ExplorePathsPage', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('displays the floating inspector pod only when a bubble is hovered', async () => {
+  it('opens path details in a right drawer on click and closes it on request', async () => {
     render(<ExplorePathsPage />);
 
-    await waitFor(() => {
-      expect(screen.getByText('AI / ML Platform Engineer')).toBeInTheDocument();
-    });
+    const bubble = await screen.findByRole('button', { name: /AI \/ ML Platform Engineer/i });
+    fireEvent.mouseEnter(bubble);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-    const aiBubble = screen.getByText('AI / ML Platform Engineer');
-    fireEvent.mouseEnter(aiBubble);
+    fireEvent.click(bubble);
+    const drawer = screen.getByRole('dialog', { name: 'AI / ML Platform Engineer' });
+    expect(drawer).toHaveStyle({ height: '100dvh', margin: '0px', right: '0px', left: 'auto' });
+    expect(within(drawer).getByText('AI & Systems')).toBeInTheDocument();
+    expect(within(drawer).getByText('72%')).toBeInTheDocument();
+    expect(within(drawer).getByText('6 - 9 Months')).toBeInTheDocument();
+    expect(within(drawer).getByText('Explosive')).toBeInTheDocument();
+    expect(within(drawer).getByText('$185k - $250k')).toBeInTheDocument();
+    expect(within(drawer).getByText('Python & PyTorch')).toBeInTheDocument();
+    expect(within(drawer).getByRole('button', { name: /Set as Target/i })).toBeEnabled();
 
-    expect(screen.getByText('AI & Systems')).toBeInTheDocument();
-    expect(screen.getByText('72% Readiness Match')).toBeInTheDocument();
-    expect(screen.getByText('6 - 9 Months')).toBeInTheDocument();
-    expect(screen.getByText('Explosive')).toBeInTheDocument();
-    expect(screen.getByText('$185k - $250k')).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', {
-        name: /Set as Target & Update Roadmap/i,
-      }),
-    ).toBeInTheDocument();
-
-    // Verify down item (y = 145 > 20) aligns to bottom: 16px to prevent button from going down
-    const pod = screen.getByTestId('explore-inspector-pod');
-    expect(pod).toHaveStyle({ bottom: '16px', top: 'auto' });
-  });
-
-  it('closes inspector pod when close button is clicked', async () => {
-    render(<ExplorePathsPage />);
-
-    await waitFor(() => {
-      expect(screen.getByText('AI / ML Platform Engineer')).toBeInTheDocument();
-    });
-
-    const aiBubble = screen.getByText('AI / ML Platform Engineer');
-    fireEvent.mouseEnter(aiBubble);
-
-    const closeBtn = screen.getByRole('button', { name: /Close pod/i });
-    fireEvent.click(closeBtn);
-
-    expect(
-      screen.queryByRole('button', {
-        name: /Set as Target & Update Roadmap/i,
-      }),
-    ).not.toBeInTheDocument();
+    fireEvent.mouseLeave(bubble);
+    expect(drawer).toBeInTheDocument();
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Close career path details' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('generates roadmap dynamically and navigates to track page with roadmapId', async () => {
@@ -155,7 +137,7 @@ describe('ExplorePathsPage', () => {
     });
 
     const cloudBubble = screen.getByText('Cloud Solutions Architect');
-    fireEvent.mouseEnter(cloudBubble);
+    fireEvent.click(cloudBubble);
 
     const setTargetBtn = screen.getByRole('button', {
       name: /Set as Target & Update Roadmap/i,
@@ -242,50 +224,51 @@ describe('ExplorePathsPage', () => {
       expect(screen.getByText('Very High')).toBeInTheDocument();
       expect(screen.getByText('$175k - $235k')).toBeInTheDocument();
 
-      expect(screen.getByRole('button', { name: /Read more about Cloud Solutions Architect/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /View details for Cloud Solutions Architect/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Set Cloud Solutions Architect as Target/i })).toBeInTheDocument();
     });
 
-    it('expands inline as a single-active accordion on Read more click and collapses via Read less', async () => {
+    it('opens the same details drawer on mobile', async () => {
       render(<ExplorePathsPage />);
 
-      await waitFor(() => {
-        expect(screen.getByTestId('explore-mobile-list')).toBeInTheDocument();
+      fireEvent.click(await screen.findByRole('button', { name: /View details for AI \/ ML Platform Engineer/i }));
+      const drawer = screen.getByRole('dialog', { name: 'AI / ML Platform Engineer' });
+      expect(within(drawer).getByText('Build infrastructure for LLM deployment and fine-tuning.')).toBeInTheDocument();
+      expect(within(drawer).getByText('Python & PyTorch')).toBeInTheDocument();
+      expect(within(drawer).getByText('Vector DBs')).toBeInTheDocument();
+    });
+
+    it('loads only the selected path and prevents another generation until it finishes', async () => {
+      const fetchMock = vi.mocked(global.fetch);
+      const previousImplementation = fetchMock.getMockImplementation()!;
+      let finish!: (response: Response) => void;
+      const pending = new Promise<Response>((resolve) => { finish = resolve; });
+      fetchMock.mockImplementation((input, init) => {
+        if (String(input).endsWith('/career-paths/select')) return pending;
+        return previousImplementation(input, init);
       });
 
-      // Expand first accordion card (AI / ML Platform Engineer)
-      fireEvent.click(
-        screen.getByRole('button', { name: /Read more about AI \/ ML Platform Engineer/i }),
-      );
+      render(<ExplorePathsPage />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Set Cloud Solutions Architect as Target' }));
 
-      expect(screen.getByTestId('explore-mobile-list')).toBeInTheDocument();
-      expect(screen.getByTestId('mobile-path-expanded-ai-ml-engineer')).toBeInTheDocument();
-      expect(
-        screen.getByText('Build infrastructure for LLM deployment and fine-tuning.'),
-      ).toBeInTheDocument();
-      expect(screen.getByText('Python & PyTorch')).toBeInTheDocument();
-      expect(screen.getByText('Vector DBs')).toBeInTheDocument();
-      expect(
-        screen.getByRole('button', { name: /Set as Target & Update Roadmap/i }),
-      ).toBeInTheDocument();
-      expect(screen.getByText(/Advisory Trajectory:/i)).toBeInTheDocument();
+      const loading = screen.getByRole('button', { name: 'Generating roadmap for Cloud Solutions Architect' });
+      const other = screen.getByRole('button', { name: 'Set AI / ML Platform Engineer as Target' });
+      expect(loading).toBeDisabled();
+      expect(other).toBeDisabled();
+      expect(other).not.toHaveTextContent('Generating');
+      expect(screen.getByRole('link', { name: 'View generation progress' })).toHaveAttribute('href', '/track');
 
-      // Expanding a second card closes the first accordion (one active at a time)
-      fireEvent.click(
-        screen.getByRole('button', { name: /Read more about Cloud Solutions Architect/i }),
-      );
+      fireEvent.click(screen.getByRole('button', { name: 'Close career path details' }));
+      fireEvent.click(screen.getByRole('button', { name: 'View details for AI / ML Platform Engineer' }));
+      const drawer = screen.getByRole('dialog', { name: 'AI / ML Platform Engineer' });
+      expect(within(drawer).getByRole('button', { name: /Set as Target/i })).toBeDisabled();
+      expect(within(drawer).queryByText('Generating roadmap...')).not.toBeInTheDocument();
+      expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/career-paths/select'))).toHaveLength(1);
 
-      expect(screen.queryByTestId('mobile-path-expanded-ai-ml-engineer')).not.toBeInTheDocument();
-      expect(screen.getByTestId('mobile-path-expanded-cloud-architect')).toBeInTheDocument();
-      expect(
-        screen.getByText('Design fault-tolerant, scalable architectures on cloud.'),
-      ).toBeInTheDocument();
-
-      // Collapse active accordion via Read less
-      fireEvent.click(
-        screen.getByRole('button', { name: /Show less about Cloud Solutions Architect/i }),
-      );
-      expect(screen.queryByTestId('mobile-path-expanded-cloud-architect')).not.toBeInTheDocument();
+      await act(async () => {
+        finish({ ok: true, json: async () => ({ id: 'new-rm' }) } as Response);
+      });
+      expect(mockPush).toHaveBeenCalledWith('/track?roadmapId=new-rm');
     });
 
     it('triggers Set as Target from a mobile list card and navigates to track page', async () => {

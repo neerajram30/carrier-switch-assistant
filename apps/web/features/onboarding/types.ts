@@ -91,6 +91,8 @@ export interface CareerProfileData {
   suggestedPaths?: unknown[];
 }
 
+export type RoadmapAction = 'keep' | 'clear';
+
 export interface CareerProfileApiResponse {
   id: string;
   userId: string;
@@ -99,6 +101,7 @@ export interface CareerProfileApiResponse {
   skills: string[];
   summary?: string | null;
   targetRole?: string | null;
+  roadmaps?: { id: string }[];
   createdAt: string;
   updatedAt: string;
 }

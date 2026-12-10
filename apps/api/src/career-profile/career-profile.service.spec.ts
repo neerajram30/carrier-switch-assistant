@@ -330,6 +330,45 @@ describe('CareerProfileService', () => {
       });
     });
 
+    it('updates the baseline while preserving the existing target and roadmaps on keep', async () => {
+      const existing = { id: 'profile-1', userId, targetRole: 'Cloud Engineer' };
+      mockPrismaService.careerProfile.findUnique.mockResolvedValue(existing);
+      mockPrismaService.careerProfile.update.mockResolvedValue({
+        ...existing,
+        yearsOfExperience: 5,
+      });
+
+      await service.update(userId, {
+        roadmapAction: 'keep',
+        targetRole: 'New Role',
+        yearsOfExperience: 5,
+      });
+
+      expect(mockPrismaService.careerProfile.update).toHaveBeenCalledWith({
+        where: { userId },
+        data: { yearsOfExperience: 5 },
+      });
+    });
+
+    it('clears the target and deletes only related roadmaps in the profile update', async () => {
+      mockPrismaService.careerProfile.findUnique.mockResolvedValue({ id: 'profile-1' });
+      mockPrismaService.careerProfile.update.mockResolvedValue({
+        targetRole: null,
+        yearsOfExperience: 5,
+      });
+
+      await service.update(userId, {
+        roadmapAction: 'clear',
+        targetRole: 'New Role',
+        yearsOfExperience: 5,
+      });
+
+      expect(mockPrismaService.careerProfile.update).toHaveBeenCalledWith({
+        where: { userId },
+        data: { yearsOfExperience: 5, targetRole: null, roadmaps: { deleteMany: {} } },
+      });
+    });
+
     it('throws NotFoundException if profile does not exist to update', async () => {
       // 1. ARRANGE
       mockPrismaService.careerProfile.findUnique.mockResolvedValue(null);

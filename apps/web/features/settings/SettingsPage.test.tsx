@@ -32,8 +32,6 @@ describe("SettingsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
-    delete process.env.NEXT_PUBLIC_ADMIN_EMAIL;
-    delete process.env.NEXT_PUBLIC_ADMIN_EMAILS;
     global.fetch = vi.fn().mockRejectedValue(
       new Error("API disabled in SettingsPage unit test"),
     ) as unknown as typeof fetch;
@@ -43,9 +41,7 @@ describe("SettingsPage", () => {
     global.fetch = originalFetch;
   });
 
-  it("blocks non-admin users from configuring models and shows optional public admin hint", () => {
-    process.env.NEXT_PUBLIC_ADMIN_EMAIL = "admin@example.com";
-
+  it("renders no settings and loads no configuration for a non-admin", () => {
     vi.mocked(useSession).mockReturnValue({
       data: {
         user: {
@@ -61,14 +57,11 @@ describe("SettingsPage", () => {
       update: vi.fn(),
     });
 
-    render(<SettingsPage />);
+    const fetchConfigs = vi.fn();
+    const { container } = render(<SettingsPage fetchConfigsFn={fetchConfigs} />);
 
-    expect(
-      screen.getByText("Administrator Access Required"),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/admin@example\.com/i)).toBeInTheDocument();
-    expect(screen.getByText("Free Plan")).toBeInTheDocument();
-    expect(screen.queryByLabelText(/Gemini API Key/i)).not.toBeInTheDocument();
+    expect(container).toBeEmptyDOMElement();
+    expect(fetchConfigs).not.toHaveBeenCalled();
   });
 
   it("allows admin users to configure Gemini models for Free and Premium users", () => {

@@ -104,13 +104,10 @@ describe('EditExperiencePage', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByText('Re-upload Resume')).toBeInTheDocument();
 
-    // Verify warning message explaining that all experience will be cleared and recreated
     expect(
-      screen.getByText(/If you re-upload your resume, all current experience details will be cleared and new ones will be added/i),
+      screen.getByText(/saving replaces your profile details/i),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Your Dashboard, Roadmap Tracker, and Explore Paths will be automatically recreated based on this new resume/i),
-    ).toBeInTheDocument();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
 
     // Cancel closes dialog
     const cancelBtn = screen.getByRole('button', { name: /Cancel/i });
@@ -118,7 +115,10 @@ describe('EditExperiencePage', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('recreates experience section with newly uploaded resume and updates dashboard/tracker context upon confirmation', async () => {
+  it.each([
+    ['keep', 'Keep roadmaps and progress', 'Full Stack Engineer', 'kept'],
+    ['clear', 'Clear roadmaps and progress', null, 'cleared'],
+  ] as const)('saves the resume with the %s roadmap choice', async (action, label, targetRole, result) => {
     const mockSaveProfile = vi.fn().mockResolvedValue({
       id: 'prof-internal-2',
       userId: 'user-1',
@@ -126,8 +126,9 @@ describe('EditExperiencePage', () => {
       yearsOfExperience: 7,
       skills: ['PyTorch', 'Rust', 'Distributed Systems'],
       summary: '',
-      targetRole: '',
+      targetRole,
     });
+    sessionStorage.setItem('csa_active_roadmap_id', 'existing-roadmap');
 
     const mockUploadFn = vi.fn().mockResolvedValue({
       resumeId: 'resume-new-123',
@@ -186,14 +187,17 @@ describe('EditExperiencePage', () => {
     expect(screen.getByText(/Resume parsed successfully/i)).toBeInTheDocument();
     expect(screen.getByText(/AI Systems Architect/i)).toBeInTheDocument();
 
-    // Confirm & Recreate
-    const confirmBtn = screen.getByRole('button', { name: /Confirm & Recreate Profile/i });
+    const confirmBtn = screen.getByRole('button', { name: /Save recalibrated profile/i });
+    expect(confirmBtn).toBeDisabled();
+    expect(mockSaveProfile).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('radio', { name: label }));
     fireEvent.click(confirmBtn);
 
     await waitFor(() => {
       expect(mockSaveProfile).toHaveBeenCalledWith(
         expect.objectContaining({
           currentRole: 'AI Systems Architect',
+          roadmapAction: action,
           yearsOfExperience: '7',
           skills: expect.arrayContaining(['PyTorch', 'Rust']),
           workExperience: expect.arrayContaining([
@@ -209,13 +213,47 @@ describe('EditExperiencePage', () => {
 
     // Success notification banner is displayed
     expect(
-      screen.getByText(/Your experience section has been recreated with the new resume/i),
+      screen.getByText(`Profile updated. Your roadmaps and progress were ${result}.`),
     ).toBeInTheDocument();
 
     // Verify session storage holds the newly recreated profile for dashboard and tracker
     const stored = JSON.parse(sessionStorage.getItem('csa_career_profile') || '{}');
     expect(stored.currentRole).toBe('AI Systems Architect');
     expect(stored.workExperience[0].company).toBe('Deep AI Labs');
+    expect(stored.targetRole).toBe(targetRole ?? undefined);
+    expect(sessionStorage.getItem('csa_active_roadmap_id')).toBe(
+      action === 'keep' ? 'existing-roadmap' : null,
+    );
+  });
+
+  it('keeps the existing profile and the selected choice when saving fails', async () => {
+    const saveProfile = vi.fn().mockRejectedValue(new Error('Save unavailable'));
+    sessionStorage.setItem('csa_career_profile', JSON.stringify(mockInitialData));
+    sessionStorage.setItem('csa_active_roadmap_id', 'existing-roadmap');
+    render(
+      <EditExperiencePage
+        initialData={mockInitialData}
+        uploadFn={vi.fn().mockResolvedValue({ resumeId: 'new' })}
+        processFn={vi.fn().mockResolvedValue({
+          structuredData: { ...mockInitialData, currentRole: 'Cloud Engineer' },
+        })}
+        saveProfileFn={saveProfile}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Re-upload resume/i }));
+    fireEvent.change(screen.getByTestId('reupload-file-input'), {
+      target: { files: [new File(['pdf'], 'new.pdf')] },
+    });
+    const clear = await screen.findByRole('radio', { name: 'Clear roadmaps and progress' });
+    fireEvent.click(clear);
+    fireEvent.click(screen.getByRole('button', { name: 'Save recalibrated profile' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Save unavailable');
+    expect(clear).toBeChecked();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(sessionStorage.getItem('csa_active_roadmap_id')).toBe('existing-roadmap');
+    expect(JSON.parse(sessionStorage.getItem('csa_career_profile') ?? '{}').currentRole)
+      .toBe(mockInitialData.currentRole);
   });
 
   it('shows error state without fake fallback sample when database profile fetch fails', async () => {

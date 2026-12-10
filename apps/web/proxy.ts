@@ -27,7 +27,7 @@ export default function proxy(req: NextRequest) {
     url.pathname = '/';
     return NextResponse.redirect(url);
   }
-  if (pathname.startsWith('/dashboard/')) {
+  if (pathname.startsWith('/dashboard/') && pathname !== '/dashboard/settings') {
     const url = req.nextUrl.clone();
     const normalized = pathname.replace(/^\/dashboard/, '');
     url.pathname = normalized.startsWith('/edit-experience') ? '/experience' : normalized;
@@ -43,15 +43,15 @@ export default function proxy(req: NextRequest) {
 
   const isLoggedIn = !!sessionToken;
 
-  // 3. Protected internal routes that require authentication
+  // 3. Internal routes that redirect signed-out visitors to login.
+  // Settings checks the session in the route so denied requests get a not-found page.
   // Note: '/' is public at proxy level because unauthenticated visitors view the Landing page,
   // and authenticated users view the Dashboard (handled dynamically inside app/page.tsx).
   const isProtectedRoute =
     pathname.startsWith('/onboarding') ||
     pathname.startsWith('/explore') ||
     pathname.startsWith('/track') ||
-    pathname.startsWith('/experience') ||
-    pathname.startsWith('/settings');
+    pathname.startsWith('/experience');
 
   if (isProtectedRoute && !isLoggedIn) {
     const loginUrl = new URL('/login', req.nextUrl.origin);

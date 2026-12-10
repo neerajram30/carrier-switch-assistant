@@ -1,10 +1,9 @@
 "use client";
 
-import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { InternalPageLayout } from "@/features/navigation/InternalPageLayout";
-import { getPrimaryAdminEmail, isAdminUser, type UserTier } from "@/lib/admin";
-import { AdminAccessGate } from "./AdminAccessGate";
+import type { UserTier } from "@/lib/admin";
 import { TierModelConfigCard } from "./TierModelConfigCard";
 import { UserTiersOverview } from "./UserTiersOverview";
 import {
@@ -41,26 +40,6 @@ interface SettingsPageProps {
   ) => Promise<BackendSanitizedAiTierConfig>;
 }
 
-const subscribeStorage = (onStoreChange: () => void) => {
-  window.addEventListener("storage", onStoreChange);
-  return () => window.removeEventListener("storage", onStoreChange);
-};
-
-function readFallbackUserEmail(): string {
-  try {
-    const raw = localStorage.getItem("career_switch_user_profile");
-    if (raw) {
-      const parsed = JSON.parse(raw) as { email?: string };
-      if (typeof parsed.email === "string" && parsed.email.trim()) {
-        return parsed.email.trim();
-      }
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return "dev-user@example.com";
-}
-
 function mapBackendConfigToUi(
   remote: BackendSanitizedAiTierConfig,
 ): TierModelConfig {
@@ -86,26 +65,19 @@ function mapBackendConfigToUi(
   };
 }
 
-export function SettingsPage({
+export function SettingsPage(props: SettingsPageProps) {
+  const { data: session } = useSession();
+  if (session?.user?.role !== "admin") return null;
+
+  return <AdminSettingsPage {...props} adminEmail={session.user.email ?? ""} />;
+}
+
+function AdminSettingsPage({
+  adminEmail,
   validateModelFn,
   fetchConfigsFn = fetchAdminAiSettings,
   saveConfigFn = saveAdminAiTierConfig,
-}: SettingsPageProps) {
-  const { data: session } = useSession();
-  const fallbackEmail = useSyncExternalStore(
-    subscribeStorage,
-    readFallbackUserEmail,
-    () => "dev-user@example.com",
-  );
-
-  const currentEmail = session?.user?.email || fallbackEmail;
-  const userTier: UserTier =
-    session?.user?.tier === "premium" ? "premium" : "free";
-  const isAdmin = isAdminUser({
-    email: currentEmail,
-    role: session?.user?.role,
-  });
-
+}: SettingsPageProps & { adminEmail: string }) {
   const [configs, setConfigs] = useState<TierModelConfigMap>(() =>
     structuredClone(DEFAULT_TIER_CONFIGS),
   );
@@ -122,8 +94,6 @@ export function SettingsPage({
       if (active && !hasUserModifiedRef.current) {
         setConfigs(cached);
       }
-
-      if (!isAdmin) return;
 
       try {
         const remote = await fetchConfigsFn();
@@ -149,7 +119,7 @@ export function SettingsPage({
       active = false;
       clearTimeout(timer);
     };
-  }, [fetchConfigsFn, isAdmin]);
+  }, [fetchConfigsFn]);
 
   const updateConfigs = (
     updater: (prev: TierModelConfigMap) => TierModelConfigMap,
@@ -309,46 +279,38 @@ export function SettingsPage({
         gap: 16,
       }}
     >
-      {!isAdmin ? (
-        <AdminAccessGate
-          currentEmail={currentEmail}
-          adminEmail={getPrimaryAdminEmail()}
-          userTier={userTier}
-        />
-      ) : (
-        <div className="w-full flex flex-col gap-4">
-          <UserTiersOverview configs={configs} adminEmail={currentEmail} />
+      <div className="w-full flex flex-col gap-4">
+        <UserTiersOverview configs={configs} adminEmail={adminEmail} />
 
-          <section
-            aria-label="Model and API key configuration by user tier"
-            className="w-full grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch"
-          >
-            <TierModelConfigCard
-              tier="free"
-              config={configs.free}
-              apiKeyValue={apiKeys.free}
-              hasOtherTierKey={apiKeys.premium.trim().length > 0}
-              onApiKeyChange={handleApiKeyChange}
-              onCopyOtherTierKey={handleCopyOtherTierKey}
-              onModelSelect={handleModelSelect}
-              onCustomModelChange={handleCustomModelChange}
-              onSubmitValidate={handleSubmitValidate}
-            />
+        <section
+          aria-label="Model and API key configuration by user tier"
+          className="w-full grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch"
+        >
+          <TierModelConfigCard
+            tier="free"
+            config={configs.free}
+            apiKeyValue={apiKeys.free}
+            hasOtherTierKey={apiKeys.premium.trim().length > 0}
+            onApiKeyChange={handleApiKeyChange}
+            onCopyOtherTierKey={handleCopyOtherTierKey}
+            onModelSelect={handleModelSelect}
+            onCustomModelChange={handleCustomModelChange}
+            onSubmitValidate={handleSubmitValidate}
+          />
 
-            <TierModelConfigCard
-              tier="premium"
-              config={configs.premium}
-              apiKeyValue={apiKeys.premium}
-              hasOtherTierKey={apiKeys.free.trim().length > 0}
-              onApiKeyChange={handleApiKeyChange}
-              onCopyOtherTierKey={handleCopyOtherTierKey}
-              onModelSelect={handleModelSelect}
-              onCustomModelChange={handleCustomModelChange}
-              onSubmitValidate={handleSubmitValidate}
-            />
-          </section>
-        </div>
-      )}
+          <TierModelConfigCard
+            tier="premium"
+            config={configs.premium}
+            apiKeyValue={apiKeys.premium}
+            hasOtherTierKey={apiKeys.free.trim().length > 0}
+            onApiKeyChange={handleApiKeyChange}
+            onCopyOtherTierKey={handleCopyOtherTierKey}
+            onModelSelect={handleModelSelect}
+            onCustomModelChange={handleCustomModelChange}
+            onSubmitValidate={handleSubmitValidate}
+          />
+        </section>
+      </div>
     </InternalPageLayout>
   );
 }

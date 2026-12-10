@@ -202,8 +202,11 @@ export default function CareerOnboardingPage({
     setExtractedCareerData(extracted);
     saveExtractedDataToStorage(extracted);
     setSaveError(null);
-    setStep('review');
-    router?.push('/onboarding/review');
+    if (router) {
+      router.push('/onboarding/review');
+    } else {
+      setStep('review');
+    }
   };
 
   const handleReviewConfirm = async (

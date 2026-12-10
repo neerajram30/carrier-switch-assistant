@@ -1,14 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Compass,
-  Zap,
 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/Skeleton';
 import type { ActiveRoadmapSummary, CareerPathOption } from './ExplorePathsPage';
@@ -18,9 +14,9 @@ interface ExplorePathsMobileViewProps {
   activeRoadmaps: ActiveRoadmapSummary[];
   loadingPaths: boolean;
   loadError: string | null;
-  selectedPathId: string | null;
-  isSubmitting: boolean;
-  submitError: string | null;
+  generatingRole?: string;
+  isPathGenerating: (path: CareerPathOption) => boolean;
+  onOpenDetails: (path: CareerPathOption) => void;
   onRetryPaths: () => void;
   onSelectAsTarget: (path: CareerPathOption) => void;
   onOpenTrack: (roadmapId: string) => void;
@@ -65,34 +61,15 @@ export function ExplorePathsMobileView({
   activeRoadmaps,
   loadingPaths,
   loadError,
-  selectedPathId,
-  isSubmitting,
-  submitError,
+  generatingRole,
+  isPathGenerating,
+  onOpenDetails,
   onRetryPaths,
   onSelectAsTarget,
   onOpenTrack,
 }: ExplorePathsMobileViewProps) {
-  const [expandedPathId, setExpandedPathId] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!expandedPathId) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setExpandedPathId(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [expandedPathId]);
-
   const findActiveRoadmap = (title: string) =>
-    activeRoadmaps.find(
-      (r) => r.targetRole.toLowerCase() === title.toLowerCase(),
-    ) || null;
-
-  const handleToggleAccordion = (pathId: string) => {
-    setExpandedPathId((prev) => (prev === pathId ? null : pathId));
-  };
+    activeRoadmaps.find((roadmap) => roadmap.targetRole.toLowerCase() === title.toLowerCase());
 
   if (loadingPaths) {
     return <ExplorePathsMobileSkeleton />;
@@ -153,20 +130,9 @@ export function ExplorePathsMobileView({
         </span>
       </div>
 
-      {/* Inline Submission Error Banner when triggered from collapsed card */}
-      {submitError && !expandedPathId && (
-        <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs flex items-center gap-2">
-          <AlertTriangle size={14} className="shrink-0" />
-          <span className="flex-1">{submitError}</span>
-        </div>
-      )}
-
-      {/* Accordion Career Path Cards (only one expanded at a time) */}
       {careerPaths.map((path) => {
-        const isExpanded = expandedPathId === path.id;
         const matchingRoadmap = findActiveRoadmap(path.title);
-        const isThisSubmitting = isSubmitting && selectedPathId === path.id;
-        const panelId = `mobile-path-panel-${path.id}`;
+        const isThisSubmitting = isPathGenerating(path);
 
         return (
           <article
@@ -176,9 +142,7 @@ export function ExplorePathsMobileView({
             style={{
               border: matchingRoadmap
                 ? '1.5px solid rgba(74, 222, 128, 0.45)'
-                : isExpanded
-                  ? '1.5px solid rgba(152, 164, 247, 0.4)'
-                  : '1px solid var(--color-gunmetal, #1f2433)',
+                : '1px solid var(--color-gunmetal, #1f2433)',
               boxShadow:
                 'var(--shadow-subtle, rgba(255, 255, 255, 0.08) 0px 1px 3px 0px inset)',
             }}
@@ -249,172 +213,36 @@ export function ExplorePathsMobileView({
               </div>
             </div>
 
-            {/* 4. Expanded Accordion Body (in-place on the same page, Reference 3 layout) */}
-            {isExpanded && (
-              <div
-                id={panelId}
-                role="region"
-                aria-label={`${path.title} details`}
-                data-testid={`mobile-path-expanded-${path.id}`}
-                className="flex flex-col gap-4 pt-2 border-t border-[#1f2433]"
-              >
-                {/* Full Description */}
-                <p className="text-sm text-[#c9d3ee] leading-relaxed m-0">
-                  {path.description}
-                </p>
-
-                {/* Critical Competency Bridge Chips */}
-                {path.bridgeSkills.length > 0 && (
-                  <div className="flex flex-col gap-2">
-                    <span className="text-xs font-semibold text-[#c9d3ee]">
-                      Critical Competency Bridge ({path.bridgeSkills.length} skills):
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {path.bridgeSkills.map((skill) => (
-                        <span
-                          key={skill}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs text-[#c9d3ee]"
-                          style={{
-                            background: 'rgba(91, 99, 211, 0.14)',
-                            border: '1px solid rgba(152, 164, 247, 0.25)',
-                          }}
-                        >
-                          <Zap size={11} style={{ color: '#FDE047' }} />
-                          <span>{skill}</span>
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Error Callout */}
-                {submitError && (
-                  <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs flex flex-col gap-1.5">
-                    <div className="flex items-center gap-1.5 font-semibold">
-                      <AlertTriangle size={14} />
-                      <span>Roadmap Generation Error</span>
-                    </div>
-                    <span>{submitError}</span>
-                    <button
-                      type="button"
-                      onClick={() => onSelectAsTarget(path)}
-                      className="self-start mt-1 px-3 py-1 rounded border border-red-500/50 text-white text-xs bg-transparent cursor-pointer"
-                    >
-                      Retry
-                    </button>
-                  </div>
-                )}
-
-                {/* Full-Width Primary CTA Button (Reference 3 style) */}
-                {matchingRoadmap ? (
-                  <button
-                    type="button"
-                    id="open-in-track-btn"
-                    onClick={() => onOpenTrack(matchingRoadmap.id)}
-                    className="w-full rounded-full py-3 px-5 text-sm font-semibold text-slate-900 border-0 cursor-pointer flex items-center justify-center gap-2 transition-opacity"
-                    style={{
-                      background:
-                        'linear-gradient(353deg, rgb(34, 197, 94) 17.51%, rgb(74, 222, 128) 183.08%)',
-                      boxShadow: '0 0 16px rgba(74, 222, 128, 0.3)',
-                    }}
-                  >
-                    <span>
-                      Open in Track View ({matchingRoadmap.progressPercent}% Complete)
-                    </span>
-                    <ArrowRight size={15} />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    id="set-target-role-btn"
-                    disabled={isSubmitting}
-                    onClick={() => onSelectAsTarget(path)}
-                    className="w-full rounded-full py-3 px-5 text-sm font-medium text-white border-0 flex items-center justify-center gap-2 transition-opacity"
-                    style={{
-                      background: isThisSubmitting
-                        ? 'rgba(91, 99, 211, 0.5)'
-                        : 'linear-gradient(353deg, rgb(91, 99, 211) 17.51%, rgb(124, 135, 247) 183.08%)',
-                      cursor: isSubmitting ? 'not-allowed' : 'pointer',
-                      boxShadow:
-                        '0 0 16px rgba(91, 99, 211, 0.3), inset 0 1px 2px rgba(255, 255, 255, 0.25)',
-                    }}
-                  >
-                    {isThisSubmitting ? (
-                      <span>Generating 5-Sprint Roadmap...</span>
-                    ) : (
-                      <>
-                        <span>Set as Target &amp; Update Roadmap</span>
-                        <ArrowRight size={15} />
-                      </>
-                    )}
-                  </button>
-                )}
-
-                {/* Advisory Footnote Block (Reference 3 bottom card) */}
-                <div className="pt-2 border-t border-[#1f2433]">
-                  <div className="rounded-xl bg-[#0f101a] border border-[#1f2433] p-3 text-xs text-[#646e87] leading-relaxed">
-                    Advisory Trajectory: These are non-binding recommendations
-                    based on your verified baseline. Feel free to explore other
-                    options before committing to a roadmap.
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 5. Accordion Footer Row */}
-            <div className="flex items-center justify-between gap-2 pt-0.5 flex-wrap">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-gunmetal)] pt-3">
               <button
                 type="button"
-                aria-expanded={isExpanded}
-                aria-controls={panelId}
-                onClick={() => handleToggleAccordion(path.id)}
-                aria-label={
-                  isExpanded
-                    ? `Show less about ${path.title}`
-                    : `Read more about ${path.title}`
-                }
-                className="inline-flex items-center gap-1 text-xs sm:text-sm font-medium text-[#98a4f7] hover:text-white bg-transparent border-0 py-1.5 pr-2 cursor-pointer transition-colors"
+                aria-haspopup="dialog"
+                aria-label={`View details for ${path.title}`}
+                onClick={() => onOpenDetails(path)}
+                className="rounded-md px-2 py-2 text-sm font-medium text-indigo-200 hover:bg-white/5"
               >
-                <span>{isExpanded ? 'Read less' : 'Read more'}</span>
-                {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                View details
               </button>
-
-              {!isExpanded &&
-                (matchingRoadmap ? (
-                  <button
-                    type="button"
-                    onClick={() => onOpenTrack(matchingRoadmap.id)}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-full py-2 px-4 text-xs font-semibold text-slate-900 border-0 cursor-pointer whitespace-nowrap"
-                    style={{
-                      background:
-                        'linear-gradient(353deg, rgb(34, 197, 94) 17.51%, rgb(74, 222, 128) 183.08%)',
-                    }}
-                  >
-                    <span>Open in Track</span>
-                    <ArrowRight size={13} />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={isSubmitting}
-                    onClick={() => onSelectAsTarget(path)}
-                    aria-label={`Set ${path.title} as Target`}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-full py-2 px-4 text-xs font-medium text-white border-0 whitespace-nowrap"
-                    style={{
-                      background: isThisSubmitting
-                        ? 'rgba(91, 99, 211, 0.5)'
-                        : 'linear-gradient(353deg, rgb(91, 99, 211) 17.51%, rgb(124, 135, 247) 183.08%)',
-                      cursor: isSubmitting ? 'not-allowed' : 'pointer',
-                      boxShadow:
-                        '0 0 12px rgba(91, 99, 211, 0.25), inset 0 1px 2px rgba(255, 255, 255, 0.25)',
-                    }}
-                  >
-                    <span>
-                      {isThisSubmitting ? 'Generating...' : 'Set as Target'}
-                    </span>
-                    {!isThisSubmitting && <ArrowRight size={13} />}
-                  </button>
-                ))}
+              {matchingRoadmap ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenTrack(matchingRoadmap.id)}
+                  className="rounded-lg bg-emerald-500/20 px-3 py-2 text-sm font-semibold text-emerald-200 hover:bg-emerald-500/30"
+                >
+                  Open in Track
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={Boolean(generatingRole)}
+                  onClick={() => onSelectAsTarget(path)}
+                  aria-label={isThisSubmitting ? `Generating roadmap for ${path.title}` : `Set ${path.title} as Target`}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-500/25 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500/40 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isThisSubmitting ? 'Generating...' : 'Set as Target'}
+                  {!isThisSubmitting && <ArrowRight size={13} aria-hidden="true" />}
+                </button>
+              )}
             </div>
           </article>
         );
@@ -422,5 +250,3 @@ export function ExplorePathsMobileView({
     </div>
   );
 }
-
-export default ExplorePathsMobileView;

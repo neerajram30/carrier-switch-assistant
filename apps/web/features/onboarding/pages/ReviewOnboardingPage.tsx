@@ -4,21 +4,24 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
+import { Dialog } from '@astryxdesign/core/Dialog';
 import { Heading } from '@astryxdesign/core/Heading';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Text } from '@astryxdesign/core/Text';
 import { ExtractedDataReviewStep } from '../components/ExtractedDataReviewStep';
-import { saveCareerProfile } from '../services/career-profile.service';
+import { RoadmapRecalibrationChoice } from '../components/RoadmapRecalibrationChoice';
+import { getCareerProfile, saveCareerProfile } from '../services/career-profile.service';
 import {
   clearExtractedDataFromStorage,
   getExtractedDataFromStorage,
-  saveExtractedDataToStorage,
+  refreshSavedResumeProfile,
 } from '../services/onboarding-storage';
-import type { CareerProfileData, ExtractedCareerData } from '../types';
+import type { CareerProfileData, ExtractedCareerData, RoadmapAction } from '../types';
 
 interface ReviewOnboardingPageProps {
   initialData?: ExtractedCareerData;
+  getProfileFn?: typeof getCareerProfile;
   saveProfileFn?: typeof saveCareerProfile;
 }
 
@@ -35,6 +38,7 @@ const DEFAULT_EXTRACTED_SAMPLE: ExtractedCareerData = {
 
 export default function ReviewOnboardingPage({
   initialData,
+  getProfileFn = getCareerProfile,
   saveProfileFn = saveCareerProfile,
 }: ReviewOnboardingPageProps) {
   let router: ReturnType<typeof useRouter> | null = null;
@@ -54,6 +58,27 @@ export default function ReviewOnboardingPage({
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState<boolean>(false);
+  const [pendingProfile, setPendingProfile] = useState<CareerProfileData | null>(null);
+  const [roadmapAction, setRoadmapAction] = useState<RoadmapAction | null>(null);
+
+  const saveReviewedProfile = async (
+    profile: CareerProfileData,
+    isExisting: boolean,
+    action?: RoadmapAction,
+  ) => {
+    const profileToSave = action
+      ? { ...profile, suggestedPaths: profile.suggestedPaths ?? [], roadmapAction: action }
+      : profile;
+    const saved = await saveProfileFn(profileToSave, isExisting);
+    refreshSavedResumeProfile(
+      { ...profile, targetRole: saved.targetRole ?? undefined },
+      action,
+    );
+    clearExtractedDataFromStorage();
+    setPendingProfile(null);
+    setSaveSuccess(true);
+    router?.push('/');
+  };
 
   const handleConfirm = async (
     profile: CareerProfileData,
@@ -63,7 +88,7 @@ export default function ReviewOnboardingPage({
     setSaveError(null);
     setSaveSuccess(false);
 
-    const fullProfileToSave = {
+    const fullProfileToSave: CareerProfileData = {
       ...profile,
       workExperience:
         fullData?.workExperience && fullData.workExperience.length > 0
@@ -82,27 +107,36 @@ export default function ReviewOnboardingPage({
       userPrompt: fullData?.summary || profile.summary || undefined,
     };
 
-    // Save profile to sessionStorage so dashboard picks it up immediately
-    if (typeof window !== 'undefined') {
-      try {
-        sessionStorage.setItem('csa_career_profile', JSON.stringify(fullProfileToSave));
-        if (fullData) {
-          saveExtractedDataToStorage(fullData);
-        }
-      } catch {
-        // Ignore fallback
-      }
-    }
-
     try {
-      await saveProfileFn(fullProfileToSave, false);
-      clearExtractedDataFromStorage();
-      setSaveSuccess(true);
-      router?.push('/');
-    } catch {
-      // Backend may be offline; proceed smoothly to dashboard using saved session profile
-      clearExtractedDataFromStorage();
-      router?.push('/');
+      const existingProfile = await getProfileFn();
+      if (existingProfile?.roadmaps?.length) {
+        setRoadmapAction(null);
+        setPendingProfile(fullProfileToSave);
+      } else {
+        await saveReviewedProfile(fullProfileToSave, Boolean(existingProfile));
+      }
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Unable to save your profile. Please try again.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const closeChoice = () => {
+    setPendingProfile(null);
+    setRoadmapAction(null);
+    setSaveError(null);
+  };
+
+  const confirmChoice = async () => {
+    if (!pendingProfile || !roadmapAction || isSaving) return;
+
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      await saveReviewedProfile(pendingProfile, true, roadmapAction);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Unable to save your profile. Please try again.');
     } finally {
       setIsSaving(false);
     }
@@ -185,9 +219,40 @@ export default function ReviewOnboardingPage({
           onConfirm={handleConfirm}
           onBack={() => router?.push('/onboarding')}
           isSaving={isSaving}
-          saveError={saveError}
+          saveError={pendingProfile ? null : saveError}
           onClearError={() => setSaveError(null)}
         />
+
+        <Dialog
+          isOpen={pendingProfile !== null}
+          onOpenChange={(open) => {
+            if (!open && !isSaving) closeChoice();
+          }}
+          purpose={isSaving ? 'required' : 'form'}
+          width={460}
+          aria-label="Recalibrate career profile"
+          style={{ background: 'var(--color-carbon-surface, #151621)' }}
+        >
+          <div className="flex flex-col gap-4">
+            <RoadmapRecalibrationChoice
+              value={roadmapAction}
+              onChange={setRoadmapAction}
+              disabled={isSaving}
+            />
+            {pendingProfile && saveError && (
+              <p role="alert" className="text-sm text-red-300">{saveError}</p>
+            )}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button label="Cancel" variant="secondary" onClick={closeChoice} isDisabled={isSaving} />
+              <Button
+                label={isSaving ? 'Saving...' : 'Save recalibrated profile'}
+                variant="primary"
+                onClick={confirmChoice}
+                isDisabled={!roadmapAction || isSaving}
+              />
+            </div>
+          </div>
+        </Dialog>
       </main>
     </div>
   );
