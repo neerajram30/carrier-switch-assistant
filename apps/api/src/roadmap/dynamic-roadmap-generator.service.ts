@@ -123,7 +123,7 @@ export class DynamicRoadmapGeneratorService {
     this.model =
       this.configService.get<string>('GEMINI_MODEL') ||
       process.env.GEMINI_MODEL ||
-      'gemini-2.5-flash';
+      'gemini-3.8-flash';
   }
 
   /**
@@ -147,16 +147,10 @@ export class DynamicRoadmapGeneratorService {
       );
     }
 
-    const candidateModels = params.modelId
-      ? [params.modelId]
-      : Array.from(
-          new Set([
-            this.model,
-            'gemini-2.5-flash',
-            'gemini-3.5-flash-lite',
-            'gemini-3.6-flash',
-          ]),
-        );
+    const primaryModel = params.modelId || this.model;
+    const candidateModels = Array.from(
+      new Set([primaryModel, 'gemini-3.8-flash']),
+    );
 
     const promptText = `
 Candidate Current Baseline:
@@ -237,6 +231,9 @@ Generate a comprehensive, realistic, 10-week curriculum (5 sprints of 5 daily ta
             modelName,
           };
         }
+
+        // Primary model responded with valid JSON; do not invoke fallback models for quality-only gaps
+        break;
       } catch (err: unknown) {
         lastError = err as Error;
         this.logger.warn(
@@ -294,7 +291,7 @@ Generate a comprehensive, realistic, 10-week curriculum (5 sprints of 5 daily ta
         'x-goog-api-key': apiKey,
       },
       body: JSON.stringify(requestBody),
-      signal: AbortSignal.timeout(25000),
+      signal: AbortSignal.timeout(45000),
     });
 
     if (!response.ok) {
@@ -404,16 +401,10 @@ Generate a comprehensive, realistic, 10-week curriculum (5 sprints of 5 daily ta
       );
     }
 
-    const candidateModels = params.modelId
-      ? [params.modelId]
-      : Array.from(
-          new Set([
-            this.model,
-            'gemini-2.5-flash',
-            'gemini-3.5-flash-lite',
-            'gemini-3.6-flash',
-          ]),
-        );
+    const primaryModel = params.modelId || this.model;
+    const candidateModels = Array.from(
+      new Set([primaryModel, 'gemini-3.8-flash']),
+    );
 
     const promptText = `
 Candidate Profile:
@@ -459,7 +450,7 @@ Generate between 6 and 8 realistic, ambitious, and tailored career trajectories 
             'x-goog-api-key': activeApiKey,
           },
           body: JSON.stringify(requestBody),
-          signal: AbortSignal.timeout(25000),
+          signal: AbortSignal.timeout(45000),
         });
 
         if (!response.ok) {

@@ -238,48 +238,46 @@ export function TierModelConfigCard({
           )}
         </div>
 
-        {/* Custom Model ID Input */}
-        {config.useCustomModel && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <label
-              htmlFor={`${tier}-custom-model-input`}
-              style={{
-                fontSize: '0.78rem',
-                fontWeight: 500,
-                color: 'var(--color-frost, #c9d3ee)',
-              }}
-            >
-              Custom Gemini Model ID
-            </label>
-            <input
-              id={`${tier}-custom-model-input`}
-              type="text"
-              value={config.customModelId}
-              disabled={isValidating}
-              onChange={(e) => onCustomModelChange(tier, e.target.value)}
-              placeholder="e.g. gemini-2.5-flash-preview-05-20"
-              style={{
-                width: '100%',
-                padding: '9px 12px',
-                fontSize: '0.82rem',
-                color: '#ffffff',
-              }}
-            />
-            <p
-              style={{
-                fontSize: '0.72rem',
-                color: 'var(--color-muted-steel, #646e87)',
-                margin: 0,
-              }}
-            >
-              Must be a valid Google Gemini model identifier starting with{' '}
-              <code style={{ color: 'var(--color-periwinkle-glow, #98a4f7)' }}>
-                gemini-
-              </code>
-              .
-            </p>
-          </div>
-        )}
+        {/* Custom Model ID Input (always visible for direct override on Free & Premium) */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <label
+            htmlFor={`${tier}-custom-model-input`}
+            style={{
+              fontSize: '0.78rem',
+              fontWeight: 500,
+              color: 'var(--color-frost, #c9d3ee)',
+            }}
+          >
+            Custom Gemini Model ID (Optional)
+          </label>
+          <input
+            id={`${tier}-custom-model-input`}
+            type="text"
+            value={config.customModelId}
+            disabled={isValidating}
+            onChange={(e) => onCustomModelChange(tier, e.target.value)}
+            placeholder="e.g. gemini-3.8-flash"
+            style={{
+              width: '100%',
+              padding: '9px 12px',
+              fontSize: '0.82rem',
+              color: '#ffffff',
+            }}
+          />
+          <p
+            style={{
+              fontSize: '0.72rem',
+              color: 'var(--color-muted-steel, #646e87)',
+              margin: 0,
+            }}
+          >
+            Leave blank to use the selected preset, or enter any valid model ID starting with{' '}
+            <code style={{ color: 'var(--color-periwinkle-glow, #98a4f7)' }}>
+              gemini-
+            </code>
+            .
+          </p>
+        </div>
 
         {/* API Key Input */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

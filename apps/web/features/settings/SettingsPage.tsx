@@ -170,6 +170,7 @@ export function SettingsPage({
         ...prev[tier],
         useCustomModel: isCustom,
         modelId: isCustom ? prev[tier].modelId : modelValue,
+        customModelId: isCustom ? prev[tier].customModelId : "",
         validationStatus: prev[tier].apiKeyPreview ? "idle" : "unconfigured",
         validationMessage: null,
       },
@@ -177,11 +178,12 @@ export function SettingsPage({
   };
 
   const handleCustomModelChange = (tier: UserTier, customId: string) => {
+    const hasCustomValue = customId.trim().length > 0;
     updateConfigs((prev) => ({
       ...prev,
       [tier]: {
         ...prev[tier],
-        useCustomModel: true,
+        useCustomModel: hasCustomValue,
         customModelId: customId,
         validationStatus: prev[tier].apiKeyPreview ? "idle" : "unconfigured",
         validationMessage: null,

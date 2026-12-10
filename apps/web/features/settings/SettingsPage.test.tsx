@@ -243,4 +243,49 @@ describe("SettingsPage", () => {
       await screen.findByText(/Verified · gemini-2\.5-pro \(95 ms\)/i),
     ).toBeInTheDocument();
   });
+
+  it("exposes custom model input directly on Premium tier and submits the custom model ID", async () => {
+    mockAdminSession();
+
+    const saveMock = vi.fn().mockResolvedValue({
+      tier: "premium",
+      provider: "gemini",
+      modelId: "gemini-3.8-flash",
+      apiKeyPreview: "AIza••••8888",
+      isConfigured: true,
+      validatedAt: "2026-12-10T00:00:00.000Z",
+      latencyMs: 80,
+      modelResponsePreview: "OK",
+    });
+
+    render(<SettingsPage saveConfigFn={saveMock} />);
+
+    const premiumCustomInput = screen.getByLabelText(
+      "Custom Gemini Model ID (Optional)",
+      { selector: "#premium-custom-model-input" },
+    );
+    expect(premiumCustomInput).toBeInTheDocument();
+
+    fireEvent.change(premiumCustomInput, {
+      target: { value: "gemini-3.8-flash" },
+    });
+
+    const premiumKeyInput = screen.getByLabelText("Gemini API Key", {
+      selector: "#premium-api-key-input",
+    });
+    fireEvent.change(premiumKeyInput, {
+      target: { value: "AIzaSyCustomPremium8888" },
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Validate & Save Premium Tier/i }),
+    );
+
+    await waitFor(() => {
+      expect(saveMock).toHaveBeenCalledWith("premium", {
+        modelId: "gemini-3.8-flash",
+        apiKey: "AIzaSyCustomPremium8888",
+      });
+    });
+  });
 });

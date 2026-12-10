@@ -54,8 +54,8 @@ interface CacheEntry {
 }
 
 const DEFAULT_MODELS: Record<PrismaTier, string> = {
-  FREE: 'gemini-2.5-flash-lite',
-  PREMIUM: 'gemini-2.5-pro',
+  FREE: 'gemini-3.8-flash',
+  PREMIUM: 'gemini-3.8-flash',
 };
 
 const CACHE_TTL_MS = 60_000;

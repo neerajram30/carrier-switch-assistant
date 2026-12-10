@@ -13,6 +13,12 @@ export const CUSTOM_MODEL_VALUE = '__custom__';
 
 export const GEMINI_MODEL_OPTIONS: GeminiModelOption[] = [
   {
+    id: 'gemini-3.8-flash',
+    label: 'Gemini 3.8 Flash',
+    summary: 'Recommended latest fast Gemini model for extraction & roadmaps',
+    recommendedFor: 'both',
+  },
+  {
     id: 'gemini-2.5-flash-lite',
     label: 'Gemini 2.5 Flash-Lite',
     summary: 'Ultra-low latency & cost-efficient baseline extraction',

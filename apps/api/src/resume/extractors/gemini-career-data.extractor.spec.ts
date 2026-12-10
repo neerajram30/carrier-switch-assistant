@@ -172,4 +172,55 @@ describe('GeminiCareerDataExtractor', () => {
       result.warnings?.some((w) => w.includes('Connection timed out')),
     ).toBe(false);
   });
+
+  it('falls back to gemini-3.8-flash when a retired runtime model returns 404', async () => {
+    extractor = new GeminiCareerDataExtractor(
+      mockConfigService as ConfigService,
+      mockFallback as DeterministicCareerDataExtractor,
+    );
+
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 404,
+        text: async () => 'models/gemini-2.5-pro is no longer available',
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      name: 'Grace Hopper',
+                      currentRole: 'Systems Architect',
+                      yearsOfExperience: 6,
+                      skills: ['TypeScript', 'AWS'],
+                      workExperience: [],
+                      education: [],
+                      projects: [],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      });
+    vi.stubGlobal('fetch', mockFetch);
+
+    const result = await extractor.extract('Grace Hopper resume', undefined, {
+      apiKey: 'runtime-key',
+      modelId: 'gemini-2.5-pro',
+    });
+
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(mockFetch.mock.calls[1][0]).toContain('models/gemini-3.8-flash:generateContent');
+    expect(result.extractionMethod).toBe('ai');
+    expect(result.name).toBe('Grace Hopper');
+  });
 });

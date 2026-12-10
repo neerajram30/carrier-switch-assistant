@@ -81,7 +81,7 @@ export class GeminiCareerDataExtractor implements CareerDataExtractor {
     this.model =
       this.configService.get<string>('GEMINI_MODEL') ||
       process.env.GEMINI_MODEL ||
-      'gemini-3.5-flash-lite';
+      'gemini-3.8-flash';
   }
 
   async extract(
@@ -99,11 +99,10 @@ export class GeminiCareerDataExtractor implements CareerDataExtractor {
         : this.fallbackExtractor.extract(resumeText);
     }
 
-    const candidateModels = runtimeConfig?.modelId
-      ? [runtimeConfig.modelId]
-      : Array.from(
-          new Set([this.model, 'gemini-3.5-flash-lite', 'gemini-3.6-flash']),
-        );
+    const primaryModel = runtimeConfig?.modelId || this.model;
+    const candidateModels = Array.from(
+      new Set([primaryModel, 'gemini-3.8-flash']),
+    );
 
     const userContent = [
       userPrompt ? `<<<USER_GOALS_AND_ASPIRATIONS>>>\n${userPrompt}\n<<<END_USER_GOALS>>>\n\n` : '',
@@ -153,7 +152,7 @@ export class GeminiCareerDataExtractor implements CareerDataExtractor {
             'x-goog-api-key': activeApiKey,
           },
           body: JSON.stringify(requestBody),
-          signal: AbortSignal.timeout(20000), // 20-second timeout
+          signal: AbortSignal.timeout(45000), // 45-second timeout for full resume + paths JSON
         });
 
         if (!response.ok) {
