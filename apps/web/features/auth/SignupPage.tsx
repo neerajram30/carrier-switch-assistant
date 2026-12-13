@@ -152,15 +152,7 @@ export default function SignupPage({ onSignupSuccess }: SignupPageProps) {
 
   return (
     <div className="relative min-h-screen w-full flex flex-col items-center justify-center p-4 overflow-hidden bg-[#0a0b12] text-[#F8FAFC] selection:bg-indigo-500/30">
-      {/* Background Ambient Curved Horizon Glow */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ contain: 'paint' }} aria-hidden="true">
-        <div
-          className="absolute -bottom-[420px] left-1/2 -translate-x-1/2 h-[680px] w-[1400px] rounded-[100%] bg-gradient-to-t from-indigo-950/40 via-violet-900/15 to-transparent blur-3xl"
-          style={{ willChange: 'transform' }}
-        />
-        <div
-          className="absolute -bottom-[220px] left-1/2 -translate-x-1/2 h-[320px] w-[950px] rounded-[100%] border-t border-indigo-500/15 shadow-[0_-25px_60px_rgba(99,102,241,0.12)]"
-        />
         <div
           className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 h-[420px] w-[420px] rounded-full animate-pulse-glow"
           style={{
@@ -369,22 +361,6 @@ export default function SignupPage({ onSignupSuccess }: SignupPageProps) {
             Log in
           </Link>
         </div>
-      </div>
-
-      {/* Subtle Bottom System Status & Brand Bar */}
-      <div className="relative z-10 mt-6 flex items-center gap-3 text-[11px] text-[#646e87]">
-        <span>Career Switch Assistant</span>
-        <span>•</span>
-        <Link
-          href="/status"
-          className="inline-flex items-center gap-1.5 transition-colors hover:text-[#94A3B8]"
-        >
-          <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-          </span>
-          <span>Systems Operational</span>
-        </Link>
       </div>
     </div>
   );

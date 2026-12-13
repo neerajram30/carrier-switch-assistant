@@ -53,6 +53,8 @@ describe('SignupPage Unit and Integration Tests', () => {
 
     expect(screen.getByText(/Already have an account\?/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Log in/i })).toBeInTheDocument();
+    expect(screen.queryByText('Career Switch Assistant')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Systems Operational/i })).not.toBeInTheDocument();
   });
 
   it('toggles password and confirm-password visibility', () => {

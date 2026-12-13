@@ -48,9 +48,8 @@ describe('Landing & Login Page Unit and Integration Tests', () => {
     expect(screen.getByText(/Don't have an account\?/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Sign up/i })).toHaveAttribute('href', '/signup');
 
-    // Branding and Status
-    expect(screen.getByText('Career Switch Assistant')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Systems Operational/i })).toBeInTheDocument();
+    expect(screen.queryByText('Career Switch Assistant')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Systems Operational/i })).not.toBeInTheDocument();
   });
 
   it('toggles password visibility with the eye icon button', () => {
