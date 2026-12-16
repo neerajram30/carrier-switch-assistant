@@ -43,6 +43,7 @@ resource "aws_ecs_task_definition" "api" {
       ]
       environment = [
         { name = "NODE_ENV", value = "production" },
+        { name = "GEMINI_RESUME_PROCESSING_ENABLED", value = tostring(var.gemini_resume_processing_enabled) },
         { name = "PORT", value = "3001" },
         { name = "STORAGE_PROVIDER", value = "s3" },
         { name = "S3_BUCKET", value = aws_s3_bucket.resumes.bucket },

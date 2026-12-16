@@ -103,7 +103,8 @@ export class ResumeProcessingService {
     }
 
     // 5. Enforce Free-tier extraction quota before acquiring processing lock
-    const reservation = this.aiQuotaService
+    const usesExternalProcessing = this.careerDataExtractor.usesExternalResumeProcessing?.() !== false;
+    const reservation = this.aiQuotaService && usesExternalProcessing
       ? await this.aiQuotaService.reserveResumeExtraction(user.id)
       : { reserved: false, tier: 'FREE' as const, role: 'USER' as const };
 
@@ -191,7 +192,7 @@ export class ResumeProcessingService {
 
       // 6D. Extract structured career data via tier-configured provider boundary
       const effectivePrompt = userPrompt || resume.userPrompt || undefined;
-      const runtimeConfig = this.aiSettingsService
+      const runtimeConfig = this.aiSettingsService && usesExternalProcessing
         ? await this.aiSettingsService.resolveRuntimeConfigForUser(user.id)
         : undefined;
       let structuredData: ExtractedCareerData;

@@ -7,10 +7,8 @@ import { ConfigService } from '@nestjs/config';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { isConfiguredAdminEmail } from '../common/auth/admin-config.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { LoginDto } from './dto/login.dto.js';
-import { OAuthSyncDto } from './dto/oauth-sync.dto.js';
 
 export interface AuthTokenPayload {
   sub: string;
@@ -48,14 +46,8 @@ export class AuthService {
     );
   }
 
-  private resolveRole(email: string, dbRole?: string | null): 'admin' | 'user' {
-    if (
-      dbRole === 'ADMIN' ||
-      isConfiguredAdminEmail(email, this.configService)
-    ) {
-      return 'admin';
-    }
-    return 'user';
+  private resolveRole(dbRole?: string | null): 'admin' | 'user' {
+    return dbRole === 'ADMIN' ? 'admin' : 'user';
   }
 
   private resolveTier(dbTier?: string | null): 'free' | 'premium' {
@@ -69,7 +61,7 @@ export class AuthService {
     role?: string | null;
     tier?: string | null;
   }): string {
-    const role = this.resolveRole(user.email, user.role);
+    const role = this.resolveRole(user.role);
     const tier = this.resolveTier(user.tier);
     const payload: AuthTokenPayload = {
       sub: user.id,
@@ -105,14 +97,13 @@ export class AuthService {
 
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(dto.password, salt);
-    const isAdmin = isConfiguredAdminEmail(normalizedEmail, this.configService);
 
     const user = await this.prisma.user.create({
       data: {
         email: normalizedEmail,
         name: dto.name?.trim() || null,
         passwordHash,
-        role: isAdmin ? 'ADMIN' : 'USER',
+        role: 'USER',
         tier: 'FREE',
       },
     });
@@ -125,7 +116,7 @@ export class AuthService {
         email: user.email,
         name: user.name,
         image: user.image,
-        role: this.resolveRole(user.email, user.role),
+        role: this.resolveRole(user.role),
         tier: this.resolveTier(user.tier),
       },
       accessToken,
@@ -155,93 +146,7 @@ export class AuthService {
         email: user.email,
         name: user.name,
         image: user.image,
-        role: this.resolveRole(user.email, user.role),
-        tier: this.resolveTier(user.tier),
-        hasProfile: !!user.careerProfile,
-      },
-      accessToken,
-    };
-  }
-
-  async syncOAuthUser(dto: OAuthSyncDto): Promise<AuthResponse> {
-    const normalizedEmail = dto.email.toLowerCase().trim();
-
-    // Check if account already linked
-    const existingAccount = await this.prisma.account.findUnique({
-      where: {
-        provider_providerAccountId: {
-          provider: dto.provider,
-          providerAccountId: dto.providerAccountId,
-        },
-      },
-      include: {
-        user: {
-          include: { careerProfile: true },
-        },
-      },
-    });
-
-    if (existingAccount) {
-      const accessToken = this.generateToken(existingAccount.user);
-      return {
-        user: {
-          id: existingAccount.user.id,
-          email: existingAccount.user.email,
-          name: existingAccount.user.name,
-          image: existingAccount.user.image,
-          role: this.resolveRole(
-            existingAccount.user.email,
-            existingAccount.user.role,
-          ),
-          tier: this.resolveTier(existingAccount.user.tier),
-          hasProfile: !!existingAccount.user.careerProfile,
-        },
-        accessToken,
-      };
-    }
-
-    // Link or create user
-    let user = await this.prisma.user.findUnique({
-      where: { email: normalizedEmail },
-      include: { careerProfile: true },
-    });
-
-    if (!user) {
-      const isAdmin = isConfiguredAdminEmail(
-        normalizedEmail,
-        this.configService,
-      );
-      user = await this.prisma.user.create({
-        data: {
-          email: normalizedEmail,
-          name: dto.name?.trim() || null,
-          image: dto.image || null,
-          role: isAdmin ? 'ADMIN' : 'USER',
-          tier: 'FREE',
-        },
-        include: { careerProfile: true },
-      });
-    }
-
-    // Link account
-    await this.prisma.account.create({
-      data: {
-        userId: user.id,
-        provider: dto.provider,
-        providerAccountId: dto.providerAccountId,
-        type: 'oauth',
-      },
-    });
-
-    const accessToken = this.generateToken(user);
-
-    return {
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        image: user.image,
-        role: this.resolveRole(user.email, user.role),
+        role: this.resolveRole(user.role),
         tier: this.resolveTier(user.tier),
         hasProfile: !!user.careerProfile,
       },

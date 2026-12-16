@@ -43,7 +43,7 @@ describe("SettingsPage", () => {
     global.fetch = originalFetch;
   });
 
-  it("blocks non-admin users from configuring models and shows optional public admin hint", () => {
+  it("blocks non-admin users from configuring models and hides the configured admin address", () => {
     process.env.NEXT_PUBLIC_ADMIN_EMAIL = "admin@example.com";
 
     vi.mocked(useSession).mockReturnValue({
@@ -66,7 +66,7 @@ describe("SettingsPage", () => {
     expect(
       screen.getByText("Administrator Access Required"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/admin@example\.com/i)).toBeInTheDocument();
+    expect(screen.queryByText(/admin@example\.com/i)).not.toBeInTheDocument();
     expect(screen.getByText("Free Plan")).toBeInTheDocument();
     expect(screen.queryByLabelText(/Gemini API Key/i)).not.toBeInTheDocument();
   });

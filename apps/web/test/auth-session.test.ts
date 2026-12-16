@@ -194,7 +194,10 @@ describe("NextAuth JWT Session Management & Security", () => {
       expect(session.user.role).toBe("user");
     });
 
-    it("assigns admin role in JWT and session for emails configured via ADMIN_EMAIL", async () => {
+    it.each([
+      { label: "email alone", role: undefined, apiToken: undefined, expected: "user" },
+      { label: "an API-authenticated administrator", role: "admin", apiToken: "signed-api-token", expected: "admin" },
+    ])("sets the session role for $label", async ({ role, apiToken, expected }) => {
       const previousAdminEmail = process.env.ADMIN_EMAIL;
       process.env.ADMIN_EMAIL = "admin@example.com";
 
@@ -217,10 +220,12 @@ describe("NextAuth JWT Session Management & Security", () => {
             id: "admin-uuid-1",
             email: "admin@example.com",
             name: "Workspace Admin",
+            role,
+            token: apiToken,
           },
         });
 
-        expect(token.role).toBe("admin");
+        expect(token.role).toBe(expected);
 
         const session = await (sessionCallback as unknown as SessionCallbackFn)(
           {
@@ -235,7 +240,7 @@ describe("NextAuth JWT Session Management & Security", () => {
           },
         );
 
-        expect(session.user.role).toBe("admin");
+        expect(session.user.role).toBe(expected);
       } finally {
         if (previousAdminEmail === undefined) {
           delete process.env.ADMIN_EMAIL;

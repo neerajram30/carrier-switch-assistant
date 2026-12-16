@@ -48,7 +48,7 @@ describe('AdminGuard', () => {
     expect(req.user.email).toBe('admin@example.com');
   });
 
-  it('allows users matching ADMIN_EMAIL from environment configuration', async () => {
+  it('rejects a regular account matching the bootstrap email', async () => {
     process.env.ADMIN_EMAIL = 'maintainer@example.com';
 
     const req: any = { user: { id: 'admin-env-1' } };
@@ -61,8 +61,7 @@ describe('AdminGuard', () => {
       role: 'USER',
     });
 
-    await expect(guard.canActivate(ctx)).resolves.toBe(true);
-    expect(req.user.email).toBe('maintainer@example.com');
+    await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
   });
 
   it('rejects standard non-admin users with ForbiddenException', async () => {

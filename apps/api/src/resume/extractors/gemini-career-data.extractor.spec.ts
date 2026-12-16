@@ -13,6 +13,7 @@ describe('GeminiCareerDataExtractor', () => {
 
     mockConfigService = {
       get: vi.fn((key: string) => {
+        if (key === 'GEMINI_RESUME_PROCESSING_ENABLED') return 'true';
         if (key === 'GEMINI_API_KEY') return 'test-gemini-key';
         if (key === 'GEMINI_MODEL') return 'gemini-2.5-flash';
         return null;
@@ -35,6 +36,17 @@ describe('GeminiCareerDataExtractor', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('keeps resume text local by default even with a configured API key', async () => {
+    mockConfigService.get.mockImplementation((key: string) => key === 'GEMINI_API_KEY' ? 'test-key' : undefined);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    extractor = new GeminiCareerDataExtractor(mockConfigService, mockFallback);
+
+    await extractor.extract('Resume text', 'Learn backend engineering');
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(mockFallback.extract).toHaveBeenCalledWith('Resume text', 'Learn backend engineering');
   });
 
   it('delegates directly to fallback when GEMINI_API_KEY is not configured', async () => {

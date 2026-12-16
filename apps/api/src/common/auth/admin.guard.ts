@@ -3,31 +3,13 @@ import {
   ExecutionContext,
   ForbiddenException,
   Injectable,
-  Optional,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
 import type { CurrentUser } from './current-user.interface.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import {
-  getPrimaryAdminEmail,
-  isConfiguredAdminEmail,
-  normalizeEmail,
-} from './admin-config.js';
-
 @Injectable()
 export class AdminGuard implements CanActivate {
-  constructor(
-    private readonly prisma: PrismaService,
-    @Optional() private readonly configService?: ConfigService,
-  ) {}
-
-  private buildForbiddenMessage(): string {
-    const primaryAdmin = getPrimaryAdminEmail(this.configService);
-    return primaryAdmin
-      ? `Administrator access required (${primaryAdmin}).`
-      : 'Administrator access required.';
-  }
+  constructor(private readonly prisma: PrismaService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context
@@ -36,7 +18,7 @@ export class AdminGuard implements CanActivate {
     const user = request.user;
 
     if (!user?.id) {
-      throw new ForbiddenException(this.buildForbiddenMessage());
+      throw new ForbiddenException('Administrator access required.');
     }
 
     const dbUser = await this.prisma.user.findUnique({
@@ -44,13 +26,8 @@ export class AdminGuard implements CanActivate {
       select: { email: true, role: true },
     });
 
-    const email = normalizeEmail(dbUser?.email);
-    const isAdmin =
-      dbUser?.role === 'ADMIN' ||
-      isConfiguredAdminEmail(email, this.configService);
-
-    if (!isAdmin) {
-      throw new ForbiddenException(this.buildForbiddenMessage());
+    if (dbUser?.role !== 'ADMIN') {
+      throw new ForbiddenException('Administrator access required.');
     }
 
     request.user = {

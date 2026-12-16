@@ -50,7 +50,7 @@ export class HybridAuthUserProvider implements CurrentUserProvider {
     // 2. Fallback to x-user-id in development or test environment
     const env =
       this.configService?.get<string>('NODE_ENV') || process.env.NODE_ENV;
-    const isAllowedDevEnv = env === 'development' || env === 'test' || !env;
+    const isAllowedDevEnv = env === 'development' || env === 'test';
 
     const devHeaderValue = request.headers['x-user-id'];
     if (devHeaderValue && typeof devHeaderValue === 'string' && devHeaderValue.trim()) {

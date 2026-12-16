@@ -154,6 +154,17 @@ resource "aws_s3_bucket_lifecycle_configuration" "resumes" {
   bucket = aws_s3_bucket.resumes.id
 
   rule {
+    id     = "expire-original-resumes"
+    status = "Enabled"
+
+    filter {}
+
+    expiration {
+      days = 30
+    }
+  }
+
+  rule {
     id     = "abort-incomplete-multipart-uploads"
     status = "Enabled"
 

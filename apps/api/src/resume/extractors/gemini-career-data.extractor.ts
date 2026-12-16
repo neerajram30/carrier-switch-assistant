@@ -84,11 +84,21 @@ export class GeminiCareerDataExtractor implements CareerDataExtractor {
       'gemini-3.8-flash';
   }
 
+  usesExternalResumeProcessing(): boolean {
+    return this.configService.get<string>('GEMINI_RESUME_PROCESSING_ENABLED') === 'true';
+  }
+
   async extract(
     resumeText: string,
     userPrompt?: string,
     runtimeConfig?: ExtractorRuntimeConfig,
   ): Promise<ExtractedCareerData> {
+    if (resumeText && !this.usesExternalResumeProcessing()) {
+      return userPrompt
+        ? this.fallbackExtractor.extract(resumeText, userPrompt)
+        : this.fallbackExtractor.extract(resumeText);
+    }
+
     const activeApiKey = runtimeConfig?.apiKey || this.apiKey;
     if (!activeApiKey) {
       this.logger.warn(
@@ -104,9 +114,13 @@ export class GeminiCareerDataExtractor implements CareerDataExtractor {
       new Set([primaryModel, 'gemini-3.8-flash']),
     );
 
+    const minimizeContactDetails = (text: string) => text
+      .replace(/\b[A-Z0-9._%+-]{1,64}@[A-Z0-9.-]{1,255}\.[A-Z]{2,63}\b/gi, '[email removed]')
+      .replace(/(?:https?:\/\/|www\.)[^\s<>]+/gi, '[link removed]')
+      .replace(/(?:\+\d{1,3}[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}\b/g, '[phone removed]');
     const userContent = [
-      userPrompt ? `<<<USER_GOALS_AND_ASPIRATIONS>>>\n${userPrompt}\n<<<END_USER_GOALS>>>\n\n` : '',
-      resumeText ? `<<<UNTRUSTED_RESUME_TEXT_START>>>\n${resumeText}\n<<<UNTRUSTED_RESUME_TEXT_END>>>` : 'No raw resume attached. Extract profile and trajectories from user goals.',
+      userPrompt ? `<<<USER_GOALS_AND_ASPIRATIONS>>>\n${minimizeContactDetails(userPrompt)}\n<<<END_USER_GOALS>>>\n\n` : '',
+      resumeText ? `<<<UNTRUSTED_RESUME_TEXT_START>>>\n${minimizeContactDetails(resumeText).slice(0, 24_000)}\n<<<UNTRUSTED_RESUME_TEXT_END>>>` : 'No raw resume attached. Extract profile and trajectories from user goals.',
     ].join('');
 
     const requestBody = {
@@ -133,8 +147,6 @@ export class GeminiCareerDataExtractor implements CareerDataExtractor {
       },
     };
 
-    let lastError: Error | null = null;
-
     for (const modelToUse of candidateModels) {
       try {
         this.logger.debug(
@@ -156,10 +168,7 @@ export class GeminiCareerDataExtractor implements CareerDataExtractor {
         });
 
         if (!response.ok) {
-          const errorText = await response.text();
-          throw new Error(
-            `Gemini API HTTP ${response.status}: ${errorText.slice(0, 300)}`,
-          );
+          throw new Error(`Gemini API HTTP ${response.status}`);
         }
 
         const jsonResponse = (await response.json()) as {
@@ -188,32 +197,24 @@ export class GeminiCareerDataExtractor implements CareerDataExtractor {
         );
 
         return validated;
-      } catch (modelErr: unknown) {
-        lastError = modelErr as Error;
+      } catch {
         this.logger.warn(
-          `Gemini extraction attempt failed with model ${modelToUse}: ${(modelErr as Error)?.message}. Trying next candidate...`,
+          `Gemini extraction attempt failed with model ${modelToUse}. Trying next candidate.`,
         );
       }
     }
 
-    try {
-      throw lastError || new Error('All candidate Gemini models failed.');
-    } catch (err: unknown) {
-      const errorMsg = (err as Error)?.message || String(err);
-      this.logger.warn(
-        `Gemini structured extraction failed: ${errorMsg}. Falling back to deterministic extractor.`,
-      );
-      const fallbackResult = userPrompt
-        ? await this.fallbackExtractor.extract(resumeText, userPrompt)
-        : await this.fallbackExtractor.extract(resumeText);
-      return {
-        ...fallbackResult,
-        extractionMethod: 'heuristic',
-        warnings: [
-          ...(fallbackResult.warnings || []),
-          'AI extraction was unavailable. Career information was extracted using a limited heuristic method and may require additional review.',
-        ],
-      };
-    }
+    this.logger.warn('Gemini structured extraction failed. Using the local extractor.');
+    const fallbackResult = userPrompt
+      ? await this.fallbackExtractor.extract(resumeText, userPrompt)
+      : await this.fallbackExtractor.extract(resumeText);
+    return {
+      ...fallbackResult,
+      extractionMethod: 'heuristic',
+      warnings: [
+        ...(fallbackResult.warnings || []),
+        'AI extraction was unavailable. Career information was extracted using a limited heuristic method and may require additional review.',
+      ],
+    };
   }
 }

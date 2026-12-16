@@ -71,37 +71,34 @@ async function main() {
   const adminEmails = getConfiguredAdminEmails();
   if (adminEmails.length === 0) {
     console.log(
-      'ℹ️  No ADMIN_EMAIL or ADMIN_EMAILS configured; skipping admin user seed. Set ADMIN_EMAIL (and optionally ADMIN_PASSWORD) in .env.local to create an admin.',
+      'ℹ️  No ADMIN_EMAIL or ADMIN_EMAILS configured; skipping admin user seed. Set ADMIN_EMAIL and ADMIN_PASSWORD in .env.local to create an admin.',
     );
     return;
   }
 
   const adminName = process.env.ADMIN_NAME?.trim() || 'Workspace Admin';
   const adminPassword = process.env.ADMIN_PASSWORD?.trim();
-  const passwordHash = adminPassword
-    ? await bcrypt.hash(adminPassword, 10)
-    : undefined;
+  if (!adminPassword || adminPassword.length < 12 || Buffer.byteLength(adminPassword) > 72) {
+    throw new Error('Set ADMIN_PASSWORD to a strong password of at least 12 characters and at most 72 UTF-8 bytes.');
+  }
+  const passwordHash = await bcrypt.hash(adminPassword, 10);
 
   for (const email of adminEmails) {
-    const admin = await prisma.user.upsert({
-      where: { email },
-      update: {
-        role: 'ADMIN',
-        ...(passwordHash ? { passwordHash } : {}),
-        ...(process.env.ADMIN_NAME?.trim() ? { name: adminName } : {}),
-      },
-      create: {
-        email,
-        name: adminName,
-        role: 'ADMIN',
-        tier: 'FREE',
-        ...(passwordHash ? { passwordHash } : {}),
-      },
+    await prisma.$transaction(async (tx) => {
+      const account = await tx.user.upsert({
+        where: { email },
+        update: {
+          passwordHash,
+          ...(process.env.ADMIN_NAME?.trim() ? { name: adminName } : {}),
+        },
+        create: { email, name: adminName, role: 'ADMIN', tier: 'FREE', passwordHash },
+        select: { role: true },
+      });
+      if (account.role !== 'ADMIN') {
+        throw new Error('The bootstrap email already belongs to a regular account. Use an unused email for administrator provisioning.');
+      }
     });
-
-    console.log(
-      `✅ Seeded admin user: ${admin.email} (${admin.role})${passwordHash ? ' [password set from ADMIN_PASSWORD]' : ''}`,
-    );
+    console.log('Seeded administrator account.');
   }
 }
 

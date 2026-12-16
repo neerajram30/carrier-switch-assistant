@@ -38,6 +38,7 @@ import type {
 
 import { InternalPageLayout } from "@/features/navigation/InternalPageLayout";
 import { ReviewPageSkeleton } from "@/features/onboarding/components/ReviewPageSkeleton";
+import { UploadedResumes } from "./UploadedResumes";
 import {
   invalidateClientCache,
   readClientCache,
@@ -647,6 +648,8 @@ export function EditExperiencePage({
         />
       )}
 
+      <UploadedResumes key={reuploadCount} />
+
       {/* Re-upload Resume Dialog Modal */}
       {isReuploadDialogOpen && (
         <div
@@ -775,6 +778,7 @@ export function EditExperiencePage({
                 <span style={{ fontWeight: 600, color: "#f87171" }}>
                   Notice:{" "}
                 </span>
+                If AI processing is enabled, resume text may be sent to Google Gemini.
                 If you re-upload your resume, all current experience details
                 will be cleared and new ones will be added from the uploaded
                 file. Your Dashboard, Roadmap Tracker, and Explore Paths will be

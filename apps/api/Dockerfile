@@ -2,7 +2,7 @@
 #   API runtime:  docker build -f apps/api/Dockerfile -t career-switch-assistant-api .
 #   DB migrator:  docker build -f apps/api/Dockerfile --target migrator -t career-switch-assistant-migrator .
 
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 WORKDIR /app
 
 # Install workspace dependencies needed to generate Prisma client and build NestJS
@@ -16,7 +16,7 @@ RUN npx prisma generate --schema=apps/api/prisma/schema.prisma \
   && npm run build --workspace=@career-switch-assistant/api
 
 # Migration image (includes hoisted Prisma CLI for one-off ECS RunTask migrations)
-FROM node:20-alpine AS migrator
+FROM node:24-alpine AS migrator
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -31,14 +31,14 @@ USER node
 CMD ["node_modules/.bin/prisma", "migrate", "deploy", "--schema=apps/api/prisma/schema.prisma"]
 
 # Install production-only dependencies in a clean stage
-FROM node:20-alpine AS prod-deps
+FROM node:24-alpine AS prod-deps
 WORKDIR /app
 
 COPY package.json package-lock.json ./
 COPY apps/api/package.json ./apps/api/package.json
 RUN npm ci --omit=dev --ignore-scripts --workspace=@career-switch-assistant/api --include-workspace-root
 
-FROM node:20-alpine AS runner
+FROM node:24-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production

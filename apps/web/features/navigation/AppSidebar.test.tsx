@@ -196,7 +196,7 @@ describe("AppSidebar", () => {
     expect(screen.getByText("Admin")).toBeInTheDocument();
   });
 
-  it("recognizes admin email configured via NEXT_PUBLIC_ADMIN_EMAIL", () => {
+  it("keeps admin navigation hidden for a matching email without the admin role", () => {
     const previous = process.env.NEXT_PUBLIC_ADMIN_EMAIL;
     process.env.NEXT_PUBLIC_ADMIN_EMAIL = "owner@example.com";
 
@@ -216,8 +216,8 @@ describe("AppSidebar", () => {
 
       render(<AppSidebar />);
 
-      expect(screen.getByText("Administration")).toBeInTheDocument();
-      expect(screen.getByText("Admin")).toBeInTheDocument();
+      expect(screen.queryByText("Administration")).not.toBeInTheDocument();
+      expect(screen.queryByText("Admin")).not.toBeInTheDocument();
     } finally {
       if (previous === undefined) {
         delete process.env.NEXT_PUBLIC_ADMIN_EMAIL;

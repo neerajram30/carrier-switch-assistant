@@ -112,3 +112,9 @@ export interface ExtractedProfileDraft {
 1. **Untrusted Data Boundary:** All AI extraction outputs are treated as untrusted draft input. No extracted profile is saved directly to PostgreSQL without explicit human review and confirmation.
 2. **Zero Plaintext Logging:** Resumes, personal names, contact info, and raw candidate text must never be logged to application log aggregators or monitoring services.
 3. **Deterministic Fallbacks:** When extraction fails, times out, or yields low confidence, the UI falls back cleanly to the manual baseline creation flow without blocking the user.
+
+## Resume retention and deletion
+
+- The AWS resume bucket expires current files after 30 days. S3 retains noncurrent versions for 30 days, including versions created by user deletion. The Vercel Blob adapter supports user-initiated deletion. Self-hosted Vercel Blob deployments need a separate expiration policy.
+- Users can delete their own uploads in Profile & Experience after processing finishes and the upload credentials have expired. Deletion removes the object and the PostgreSQL resume row, including extracted text and the extraction result. A saved career profile and its roadmaps remain available.
+- Resume extraction uses the app's local extractor by default. Set `GEMINI_RESUME_PROCESSING_ENABLED=true` for the API, or `gemini_resume_processing_enabled = true` in the AWS deployment, only with an appropriate Gemini account and data-processing terms. When enabled, the app strips common contact details and limits the length of the resume text sent to Gemini. Some remaining text can still identify the user. AI features can also send career goals or profile details to Gemini.

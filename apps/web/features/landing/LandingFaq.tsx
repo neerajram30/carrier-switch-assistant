@@ -18,7 +18,7 @@ const FAQS = [
   },
   {
     q: 'Is my resume and career data kept private?',
-    a: 'Absolutely. We treat career data with enterprise-grade privacy standards. Your resume and skills are encrypted at rest and in transit. Your personal information is never shared with third parties or used to train public foundation models.',
+    a: 'Resume files are stored privately. If AI processing is enabled, Career Switch Assistant may send resume text, career goals, or profile details to Google Gemini. You can delete past uploads from Profile & Experience or enter your experience manually.',
   },
   {
     q: 'Is there a free tier to get started?',

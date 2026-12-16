@@ -8,6 +8,7 @@ export interface ExtractorRuntimeConfig {
 }
 
 export interface CareerDataExtractor {
+  usesExternalResumeProcessing?(): boolean;
   extract(
     resumeText: string,
     userPrompt?: string,

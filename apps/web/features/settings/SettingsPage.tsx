@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSession } from "next-auth/react";
 import { InternalPageLayout } from "@/features/navigation/InternalPageLayout";
-import { getPrimaryAdminEmail, isAdminUser, type UserTier } from "@/lib/admin";
+import { isAdminUser, type UserTier } from "@/lib/admin";
 import { AdminAccessGate } from "./AdminAccessGate";
 import { TierModelConfigCard } from "./TierModelConfigCard";
 import { UserTiersOverview } from "./UserTiersOverview";
@@ -101,10 +101,7 @@ export function SettingsPage({
   const currentEmail = session?.user?.email || fallbackEmail;
   const userTier: UserTier =
     session?.user?.tier === "premium" ? "premium" : "free";
-  const isAdmin = isAdminUser({
-    email: currentEmail,
-    role: session?.user?.role,
-  });
+  const isAdmin = isAdminUser(session?.user);
 
   const [configs, setConfigs] = useState<TierModelConfigMap>(() =>
     structuredClone(DEFAULT_TIER_CONFIGS),
@@ -312,7 +309,6 @@ export function SettingsPage({
       {!isAdmin ? (
         <AdminAccessGate
           currentEmail={currentEmail}
-          adminEmail={getPrimaryAdminEmail()}
           userTier={userTier}
         />
       ) : (

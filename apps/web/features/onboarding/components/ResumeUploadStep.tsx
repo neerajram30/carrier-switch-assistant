@@ -460,7 +460,7 @@ export function ResumeUploadStep({
       </div>
 
       <Text type="supporting" color="secondary" style={{ textAlign: "center" }}>
-        🔒 Your resume is used to build your career profile. We respect your privacy.
+        Your resume is used to build your career profile. If AI processing is enabled, resume text and goals may be sent to Google Gemini.
       </Text>
     </VStack>
   );

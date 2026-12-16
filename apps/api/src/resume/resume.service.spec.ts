@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
   UnauthorizedException,
@@ -47,6 +48,47 @@ describe('ResumeService', () => {
       mockPrisma as unknown as PrismaService,
       mockStorage,
     );
+  });
+
+  describe('deleteResume', () => {
+    const resumeId = 'resume-123';
+    const storageKey = 'users/user-uuid-123/resumes/resume-123/original.pdf';
+    let resume: { updateMany: ReturnType<typeof vi.fn>; findFirst: ReturnType<typeof vi.fn>; deleteMany: ReturnType<typeof vi.fn> };
+
+    beforeEach(() => {
+      resume = {
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findFirst: vi.fn().mockResolvedValue({ storageKey }),
+        deleteMany: vi.fn(),
+      };
+      mockPrisma.$transaction = vi.fn((run) => run({ resume }));
+    });
+
+    it('deletes the owner’s file before removing its database record', async () => {
+      await service.deleteResume(mockUser, resumeId);
+      expect(resume.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: resumeId, userId: mockUser.id } }));
+      expect(mockStorage.delete).toHaveBeenCalledWith(storageKey);
+      expect(mockStorage.delete).toHaveBeenCalledBefore(resume.deleteMany);
+    });
+
+    it('leaves the record available for retry when storage deletion fails', async () => {
+      mockStorage.delete.mockRejectedValueOnce(new Error('Storage unavailable'));
+      await expect(service.deleteResume(mockUser, resumeId)).rejects.toThrow('Storage unavailable');
+      expect(resume.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('does not touch storage for a resume outside the user’s account', async () => {
+      resume.updateMany.mockResolvedValue({ count: 0 });
+      resume.findFirst.mockResolvedValue(null);
+      await expect(service.deleteResume(mockUser, resumeId)).resolves.toBeUndefined();
+      expect(mockStorage.delete).not.toHaveBeenCalled();
+    });
+
+    it('defers deletion while an upload credential or processing job is active', async () => {
+      resume.updateMany.mockResolvedValue({ count: 0 });
+      await expect(service.deleteResume(mockUser, resumeId)).rejects.toBeInstanceOf(ConflictException);
+      expect(mockStorage.delete).not.toHaveBeenCalled();
+    });
   });
 
   describe('createUploadIntent', () => {

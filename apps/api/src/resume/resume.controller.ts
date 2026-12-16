@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, HttpStatus, Param, Post, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '../common/auth/auth.guard.js';
 import { CurrentUser } from '../common/auth/current-user.decorator.js';
 import type { CurrentUser as ICurrentUser } from '../common/auth/current-user.interface.js';
@@ -14,6 +14,18 @@ export class ResumeController {
     private readonly resumeService: ResumeService,
     private readonly resumeProcessingService: ResumeProcessingService,
   ) {}
+
+  @Get()
+  @Header('Cache-Control', 'private, no-store')
+  listResumes(@CurrentUser() user: ICurrentUser) {
+    return this.resumeService.listResumes(user);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  deleteResume(@CurrentUser() user: ICurrentUser, @Param('id') resumeId: string) {
+    return this.resumeService.deleteResume(user, resumeId);
+  }
 
   @Post('upload-intent')
   createUploadIntent(

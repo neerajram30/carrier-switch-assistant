@@ -80,7 +80,7 @@ Other technology choices will be documented as they are confirmed. See [ADR 001]
 
 ## Local setup
 
-1. **Install dependencies:**
+1. **Install dependencies with Node.js 24 LTS (24.15 or later):**
 
    ```bash
    npm install
@@ -104,44 +104,22 @@ Other technology choices will be documented as they are confirmed. See [ADR 001]
    npm run dev
    ```
 
-## Creating an admin user (local / self-hosted)
+## Creating an admin user (local or self-hosted)
 
-Administrator access controls `/settings` (per-tier Google Gemini model selection, encrypted API key storage, and Free vs. Premium quota exemptions). Because this project is open-source, no admin account is hardcoded — you designate administrators with environment variables in your gitignored `.env.local` file.
-
-### Supported environment variables
-
-| Variable | Where to set | Purpose |
-| --- | --- | --- |
-| `ADMIN_EMAIL` | `.env.local` or `apps/api/.env.local` | Primary admin email address. |
-| `ADMIN_EMAILS` | `.env.local` or `apps/api/.env.local` | Optional comma-separated list of multiple admin emails. |
-| `ADMIN_NAME` | `.env.local` or `apps/api/.env.local` | Optional display name when seeding (defaults to `Workspace Admin`). |
-| `ADMIN_PASSWORD` | `.env.local` or `apps/api/.env.local` | Optional password hashed with bcrypt during `prisma:seed` for immediate `/login` access. |
-| `NEXT_PUBLIC_ADMIN_EMAIL` | `apps/web/.env.local` | Optional client-side hint for pre-login UI and admin restriction notices. |
-
-### Option A: Seed the admin user directly (`prisma:seed`)
-
-Add your admin details to `.env.local` at the repository root (or `apps/api/.env.local`):
-
-```env
-ADMIN_EMAIL=admin@example.com
-ADMIN_NAME=Workspace Admin
-ADMIN_PASSWORD=ChangeMeStrongPassword123!
-```
-
-Then run the Prisma seed command:
+Set `ADMIN_EMAIL` and a strong `ADMIN_PASSWORD` in your gitignored `.env.local` before running the seed command.
 
 ```bash
 npm run prisma:seed --workspace=@career-switch-assistant/api
 ```
 
-This creates the user with `role = ADMIN` (or promotes an existing user with that email) and stores the bcrypt-hashed password if `ADMIN_PASSWORD` is set. You can sign in immediately at `http://localhost:3000/login`.
+Use a new email address or one already assigned to a trusted administrator. The seed command creates an administrator or resets an existing administrator's password. `ADMIN_NAME` optionally sets the display name. Public signup creates regular accounts. After logging in, administrators can manage AI settings under **Administration**.
 
-### Option B: Auto-promote via `/signup`
+If you hosted an earlier version, follow the [auth upgrade notes](docs/adr/003-authentication-session-management.md#upgrading-an-existing-installation) before reopening public access.
 
-If you prefer creating your account through the UI:
+## Resume data
 
-1. Set `ADMIN_EMAIL=you@example.com` (or `ADMIN_EMAILS=...`) in `.env.local` before starting the API server.
-2. Open `http://localhost:3000/signup` and register with `you@example.com`.
-3. New accounts whose email matches `ADMIN_EMAIL` or `ADMIN_EMAILS` are automatically persisted with `role = ADMIN` in PostgreSQL.
+Resume extraction runs locally by default. Operators can enable Gemini resume extraction with `GEMINI_RESUME_PROCESSING_ENABLED=true` after reviewing the provider?s data processing terms. When enabled, the service strips common contact details before sending text. AI goals and roadmap features can also send career details to Gemini. Users can enter experience manually and delete uploaded documents from **Profile & Experience**. See [resume retention](docs/architecture/resume-processing.md#resume-retention-and-deletion) for storage and deletion details.
 
-Once logged in as an admin, the **Administration → Settings** section appears in the sidebar (`http://localhost:3000/settings`).
+## License
+
+Career Switch Assistant uses the [ISC License](LICENSE).

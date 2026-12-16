@@ -23,6 +23,8 @@ Adopt NextAuth (Auth.js v5) with a JWT session strategy for the web client, back
 3. **Backend API Token Synchronization:**
    - On valid credential submission, NextAuth's `authorize` handler verifies credentials against the NestJS API (`/api/v1/auth/login`).
    - The returned `accessToken` is embedded into the NextAuth JWT token and session user object (`session.user.apiToken`), enabling authorized API communication via `Authorization: Bearer <token>`.
+   - The API has no OAuth account-sync endpoint. Any future OAuth integration that issues API tokens must verify provider identity before account linking or token issuance.
+   - Administrative access and quota exemptions use the persisted user role. The operator seed creates new administrators or resets existing administrator passwords. Public signup creates regular users.
 
 4. **Route Protection & Security Enforcement:**
    - Next.js middleware guards protected routes (`/dashboard`, `/onboarding`, `/explore`, `/track`, `/experience`, `/edit-experience`), redirecting unauthenticated users to `/` with the original `callbackUrl`.
@@ -34,3 +36,7 @@ Adopt NextAuth (Auth.js v5) with a JWT session strategy for the web client, back
 - Secure, cross-site scripting (XSS)-resilient cookie management with `httpOnly` flags.
 - Consistent user session across page reloads and client-side transitions via `<SessionProvider>`.
 - Full compatibility with existing NestJS `AuthGuard` and `HybridAuthUserProvider`.
+
+## Upgrading an existing installation
+
+Before reopening public access, rotate `AUTH_SECRET` on both the API and web deployment to invalidate previously issued tokens and sessions. Review existing administrator accounts and OAuth account links against trusted records. Remove unauthorized roles and links, check activity since initial deployment, and rotate other credentials if review indicates exposure. Keep the API in production mode on every internet-facing deployment.

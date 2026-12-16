@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -23,6 +24,8 @@ import {
 } from './dto/create-upload-intent.dto.js';
 
 export const ALLOWED_EXTENSIONS = ['.pdf', '.docx'] as const;
+// Both upload providers issue credentials valid for at most an hour.
+const UPLOAD_DELETION_DELAY_MS = 65 * 60 * 1000;
 
 export const MIME_EXTENSION_MAP: Record<string, string> = {
   '.pdf': 'application/pdf',
@@ -62,6 +65,38 @@ export class ResumeService {
     @Inject(OBJECT_STORAGE_PORT)
     private readonly storage: ObjectStoragePort,
   ) {}
+
+  listResumes(user: CurrentUser) {
+    return this.prisma.resume.findMany({
+      where: { userId: user.id },
+      select: { id: true, originalFileName: true, createdAt: true },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async deleteResume(user: CurrentUser, resumeId: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const where = { id: resumeId, userId: user.id };
+      // The conditional update locks this row until storage and database deletion finish.
+      const locked = await tx.resume.updateMany({
+        where: {
+          ...where,
+          createdAt: { lte: new Date(Date.now() - UPLOAD_DELETION_DELAY_MS) },
+          status: { not: 'PROCESSING' },
+        },
+        data: { updatedAt: new Date() },
+      });
+      const resume = await tx.resume.findFirst({ where, select: { storageKey: true } });
+      if (!resume) return;
+      if (!locked.count) {
+        throw new ConflictException(
+          'Wait until processing finishes and 65 minutes have passed since upload started, then try again.',
+        );
+      }
+      await this.storage.delete(resume.storageKey);
+      await tx.resume.deleteMany({ where });
+    }, { timeout: 15_000 });
+  }
 
   async createUploadIntent(
     user: CurrentUser,

@@ -3,7 +3,6 @@ import Credentials from "next-auth/providers/credentials";
 import GitHub from "next-auth/providers/github";
 import Google from "next-auth/providers/google";
 import {
-  isAdminEmail,
   resolveUserRole,
   type UserRole,
   type UserTier,
@@ -73,7 +72,7 @@ export const authConfig: NextAuthConfig = {
               email: resolvedEmail,
               name: data.user?.name || "Alex Morgan",
               token: data.accessToken || data.token,
-              role: resolveUserRole(resolvedEmail, data.user?.role),
+              role: resolveUserRole(data.user?.role),
               tier: (data.user?.tier as UserTier) || "free",
             };
           }
@@ -81,20 +80,14 @@ export const authConfig: NextAuthConfig = {
         } catch {
           // If the backend API is unreachable in local dev, allow graceful demo sign-in for dev accounts
           if (
-            process.env.NODE_ENV !== "production" &&
-            (email === "dev-user@example.com" ||
-              email.includes("demo") ||
-              isAdminEmail(email))
+            process.env.NODE_ENV === "development" &&
+            (email === "dev-user@example.com" || email.includes("demo"))
           ) {
             return {
-              id: isAdminEmail(email)
-                ? "00000000-0000-0000-0000-000000000002"
-                : "00000000-0000-0000-0000-000000000001",
+              id: "00000000-0000-0000-0000-000000000001",
               email,
-              name: isAdminEmail(email)
-                ? process.env.ADMIN_NAME?.trim() || "Workspace Admin"
-                : "Alex Morgan",
-              role: resolveUserRole(email),
+              name: "Alex Morgan",
+              role: "user",
               tier: "free",
             };
           }
@@ -114,16 +107,8 @@ export const authConfig: NextAuthConfig = {
         token.email = user.email;
         token.name = user.name;
         token.apiToken = (user as { token?: string }).token;
-        token.role = resolveUserRole(
-          user.email,
-          (user as { role?: UserRole }).role,
-        );
+        token.role = resolveUserRole((user as { role?: UserRole }).role);
         token.tier = (user as { tier?: UserTier }).tier || "free";
-      } else if (token.email) {
-        token.role = resolveUserRole(
-          token.email as string,
-          token.role as string | undefined,
-        );
       }
       return token;
     },
@@ -135,10 +120,9 @@ export const authConfig: NextAuthConfig = {
         if (token.apiToken) {
           session.user.apiToken = token.apiToken as string;
         }
-        session.user.role = resolveUserRole(
-          session.user.email || (token.email as string | undefined),
-          token.role as string | undefined,
-        );
+        session.user.role = session.user.apiToken
+          ? resolveUserRole(token.role as string | undefined)
+          : "user";
         session.user.tier = (token.tier as UserTier) || "free";
       }
       return session;

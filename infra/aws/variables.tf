@@ -118,6 +118,12 @@ variable "log_retention_days" {
   default     = 30
 }
 
+variable "gemini_resume_processing_enabled" {
+  description = "Allow sending minimized resume text to Gemini after reviewing provider terms and user notices."
+  type        = bool
+  default     = false
+}
+
 variable "enable_waf" {
   description = "Enable AWS WAF v2 managed rules and rate-based protection on the ALB."
   type        = bool

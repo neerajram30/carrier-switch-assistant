@@ -169,10 +169,7 @@ export function AppSidebar() {
   const displayImage = session?.user?.image || null;
   const firstInitial =
     (displayName || "Alex Morgan").trim().charAt(0).toUpperCase() || "A";
-  const isAdmin = isAdminUser({
-    email: displayEmail,
-    role: session?.user?.role,
-  });
+  const isAdmin = isAdminUser(session?.user);
   const userPlanLabel =
     session?.user?.tier === "premium" ? "Premium Plan" : "Free Plan";
 

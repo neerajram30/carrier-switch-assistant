@@ -1,7 +1,5 @@
-import { ForbiddenException, Injectable, Logger, Optional } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { isConfiguredAdminEmail } from '../common/auth/admin-config.js';
 import type { PrismaTier } from './ai-settings.service.js';
 
 export const FREE_RESUME_EXTRACTION_LIMIT = 3;
@@ -34,28 +32,16 @@ export interface QuotaReservationResult {
 export class AiQuotaService {
   private readonly logger = new Logger(AiQuotaService.name);
 
-  constructor(
-    private readonly prisma: PrismaService,
-    @Optional() private readonly configService?: ConfigService,
-  ) {}
+  constructor(private readonly prisma: PrismaService) {}
 
-  private isExemptFromFreeQuota(user: {
-    email?: string | null;
-    role?: string | null;
-    tier?: string | null;
-  }): boolean {
-    return (
-      user.role === 'ADMIN' ||
-      isConfiguredAdminEmail(user.email, this.configService) ||
-      user.tier === 'PREMIUM'
-    );
+  private isExemptFromFreeQuota(user: { role: string; tier: string }): boolean {
+    return user.role === 'ADMIN' || user.tier === 'PREMIUM';
   }
 
   async getQuotaStatus(userId: string): Promise<UserQuotaStatus> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: {
-        email: true,
         role: true,
         tier: true,
         resumeExtractionsUsed: true,
@@ -63,11 +49,7 @@ export class AiQuotaService {
       },
     });
 
-    const role =
-      user?.role === 'ADMIN' ||
-      isConfiguredAdminEmail(user?.email, this.configService)
-        ? 'admin'
-        : 'user';
+    const role = user?.role === 'ADMIN' ? 'admin' : 'user';
     const tier = user?.tier === 'PREMIUM' ? 'premium' : 'free';
     const isUnlimited = role === 'admin' || tier === 'premium';
     const resumeUsed = user?.resumeExtractionsUsed ?? 0;
@@ -94,7 +76,6 @@ export class AiQuotaService {
       where: { id: userId },
       select: {
         id: true,
-        email: true,
         role: true,
         tier: true,
       },
@@ -160,7 +141,6 @@ export class AiQuotaService {
       where: { id: userId },
       select: {
         id: true,
-        email: true,
         role: true,
         tier: true,
       },

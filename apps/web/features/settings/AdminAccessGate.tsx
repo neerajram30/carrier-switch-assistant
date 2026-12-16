@@ -6,13 +6,11 @@ import type { UserTier } from "@/lib/admin";
 
 interface AdminAccessGateProps {
   currentEmail: string;
-  adminEmail?: string | null;
   userTier: UserTier;
 }
 
 export function AdminAccessGate({
   currentEmail,
-  adminEmail,
   userTier,
 }: AdminAccessGateProps) {
   const tierLabel = userTier === "premium" ? "Premium Plan" : "Free Plan";
@@ -156,20 +154,7 @@ export function AdminAccessGate({
               }}
             >
               AI model selection, Gemini API key integration, and Free / Premium
-              tier routing are restricted to the workspace administrator
-              {adminEmail ? (
-                <>
-                  {" "}
-                  (
-                  <span
-                    style={{ color: "var(--color-periwinkle-glow, #98a4f7)" }}
-                  >
-                    {adminEmail}
-                  </span>
-                  )
-                </>
-              ) : null}
-              .
+              tier routing are restricted to the workspace administrator.
             </p>
           </div>
         </div>
