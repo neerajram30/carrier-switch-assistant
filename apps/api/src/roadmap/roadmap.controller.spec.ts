@@ -1,7 +1,7 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { RoadmapController, SelectCareerPathDto } from './roadmap.controller.js';
+import { RoadmapController, SaveMissionStepDto, SelectCareerPathDto } from './roadmap.controller.js';
 import type { RoadmapService } from './roadmap.service.js';
 
 describe('SelectCareerPathDto Validation', () => {
@@ -60,6 +60,19 @@ describe('SelectCareerPathDto Validation', () => {
 
     expect(errors.length).toBeGreaterThan(0);
     expect(errors[0].property).toBe('bridgeSkills');
+  });
+});
+
+describe('SaveMissionStepDto validation', () => {
+  it('accepts a boolean and string ranges and rejects invalid input', async () => {
+    const check = (input: object) => validate(plainToInstance(SaveMissionStepDto, input), {
+      whitelist: true, forbidNonWhitelisted: true,
+    });
+    expect(await check({ complete: true, values: ['10.0.0.0/16'] })).toHaveLength(0);
+    expect(await check({ complete: false })).toHaveLength(0);
+    for (const body of [{}, { complete: 'true' }, { complete: true, values: [42] }, { complete: true, userId: 'other' }]) {
+      expect((await check(body)).length).toBeGreaterThan(0);
+    }
   });
 });
 

@@ -9,12 +9,13 @@ import { AiQuotaService } from '../ai-settings/ai-quota.service.js';
 import { AiSettingsService } from '../ai-settings/ai-settings.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
-  DailyTaskTemplate,
   DynamicCareerPath,
   DynamicRoadmapGeneratorService,
 } from './dynamic-roadmap-generator.service.js';
 
-export interface DailyTask extends DailyTaskTemplate {}
+import { hydrateTask, saveStep, type MissionTask as DailyTask } from './mission-steps.js';
+
+export type { MissionTask as DailyTask } from './mission-steps.js';
 
 export interface RoadmapSummaryItem {
   id: string;
@@ -339,7 +340,7 @@ export class RoadmapService {
       const parsed = JSON.parse(m.description);
       if (parsed && Array.isArray(parsed.dailyTasks)) {
         summary = parsed.summary || m.description;
-        dailyTasks = parsed.dailyTasks;
+        dailyTasks = parsed.dailyTasks.map(hydrateTask);
       }
     } catch {
       // Plain text description without micro-tasks
@@ -369,190 +370,105 @@ export class RoadmapService {
     };
   }
 
-  /**
-   * Toggles milestone completion and synchronizes all its daily tasks.
-   */
-  async toggleMilestone(userId: string, milestoneId: string) {
-    const milestone = await this.prisma.roadmapMilestone.findUnique({
-      where: { id: milestoneId },
-      include: {
-        roadmap: {
-          include: {
-            careerProfile: true,
-          },
-        },
-      },
-    });
-
-    if (!milestone) {
-      throw new NotFoundException(`Milestone "${milestoneId}" not found`);
-    }
-
-    if (milestone.roadmap.careerProfile.userId !== userId) {
-      throw new ForbiddenException(
-        'You do not have permission to modify this milestone',
-      );
-    }
-
-    const nextCompleted = !milestone.isCompleted;
-
-    const hydrated = this.hydrateMilestone(milestone);
-    const updatedDailyTasks = hydrated.dailyTasks.map((t: DailyTask) => ({
-      ...t,
-      isCompleted: nextCompleted,
-      completedAt: nextCompleted ? new Date().toISOString() : null,
+  toggleMilestone(userId: string, milestoneId: string) {
+    return this.updateProgress(userId, milestoneId, (tasks, wasComplete) => ({
+      tasks: tasks.map((task) => this.setTaskComplete(task, !wasComplete)),
+      complete: !wasComplete,
     }));
+  }
 
-    const updated = await this.prisma.roadmapMilestone.update({
-      where: { id: milestoneId },
-      data: {
-        isCompleted: nextCompleted,
-        completedAt: nextCompleted ? new Date() : null,
-        description: JSON.stringify({
-          summary: hydrated.description,
-          dailyTasks: updatedDailyTasks,
-        }),
-      },
-    });
+  toggleDailyTask(userId: string, milestoneId: string, taskId: string) {
+    return this.updateTask(userId, milestoneId, taskId, (task) =>
+      this.setTaskComplete(task, !task.isCompleted),
+    );
+  }
 
-    // Recalculate roadmap progress percentage based on all daily tasks
-    const allMilestones = await this.prisma.roadmapMilestone.findMany({
-      where: { roadmapId: milestone.roadmapId },
-    });
+  saveMissionStep(
+    userId: string,
+    milestoneId: string,
+    taskId: string,
+    stepId: string,
+    complete: boolean,
+    values?: string[],
+  ) {
+    return this.updateTask(userId, milestoneId, taskId, (task) =>
+      saveStep(task, stepId, complete, values),
+    );
+  }
 
-    let totalTasks = 0;
-    let completedTasks = 0;
-
-    for (const m of allMilestones) {
-      if (m.id === milestoneId) {
-        totalTasks += updatedDailyTasks.length;
-        completedTasks += updatedDailyTasks.filter(
-          (t: DailyTask) => t.isCompleted,
-        ).length;
-        continue;
-      }
-      const h = this.hydrateMilestone(m);
-      totalTasks += h.dailyTasks.length;
-      completedTasks += h.dailyTasks.filter(
-        (t: DailyTask) => t.isCompleted,
-      ).length;
-    }
-
-    const progressPercent =
-      totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
-
-    await this.prisma.roadmap.update({
-      where: { id: milestone.roadmapId },
-      data: { progressPercent },
-    });
-
+  private setTaskComplete(task: DailyTask, complete: boolean): DailyTask {
     return {
-      milestone: {
-        ...updated,
-        description: hydrated.description,
-        dailyTasks: updatedDailyTasks,
-      },
-      progressPercent,
-      completedCount: completedTasks,
-      totalCount: totalTasks,
+      ...task,
+      isCompleted: complete,
+      completedAt: complete ? (task.completedAt ?? new Date().toISOString()) : null,
+      steps: task.steps.map((step) => ({ ...step, complete })),
     };
   }
 
-  /**
-   * Toggles an individual daily micro-task within a sprint milestone.
-   */
-  async toggleDailyTask(userId: string, milestoneId: string, taskId: string) {
-    const milestone = await this.prisma.roadmapMilestone.findUnique({
-      where: { id: milestoneId },
-      include: {
-        roadmap: {
-          include: {
-            careerProfile: true,
-          },
+  private updateTask(
+    userId: string,
+    milestoneId: string,
+    taskId: string,
+    change: (task: DailyTask) => DailyTask,
+  ) {
+    return this.updateProgress(userId, milestoneId, (tasks) => {
+      if (!tasks.some((task) => task.id === taskId))
+        throw new NotFoundException('Mission not found.');
+      const updated = tasks.map((task) => (task.id === taskId ? change(task) : task));
+      return { tasks: updated, complete: updated.every((task) => task.isCompleted) };
+    });
+  }
+
+  private updateProgress(
+    userId: string,
+    milestoneId: string,
+    change: (tasks: DailyTask[], wasComplete: boolean) => { tasks: DailyTask[]; complete: boolean },
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const owner = await tx.roadmapMilestone.findUnique({
+        where: { id: milestoneId },
+        select: { roadmap: { select: { id: true, careerProfile: { select: { userId: true } } } } },
+      });
+      if (!owner) throw new NotFoundException('Sprint not found.');
+      if (owner.roadmap.careerProfile.userId !== userId) throw new ForbiddenException();
+
+      // Serialize changes within one roadmap before reading its nested task state.
+      const roadmapId = owner.roadmap.id;
+      await tx.roadmap.update({ where: { id: roadmapId }, data: { updatedAt: new Date() } });
+      const milestones = await tx.roadmapMilestone.findMany({ where: { roadmapId } });
+      const current = milestones.find((m) => m.id === milestoneId);
+      if (!current) throw new NotFoundException('Sprint not found.');
+      const hydrated = this.hydrateMilestone(current);
+      const { tasks, complete } = change(hydrated.dailyTasks, current.isCompleted);
+      const updated = await tx.roadmapMilestone.update({
+        where: { id: milestoneId },
+        data: {
+          isCompleted: complete,
+          completedAt: complete ? (current.completedAt ?? new Date()) : null,
+          description: JSON.stringify({ summary: hydrated.description, dailyTasks: tasks }),
         },
-      },
-    });
-
-    if (!milestone) {
-      throw new NotFoundException(`Milestone "${milestoneId}" not found`);
-    }
-
-    if (milestone.roadmap.careerProfile.userId !== userId) {
-      throw new ForbiddenException(
-        'You do not have permission to modify this milestone task',
+      });
+      const allTasks = milestones.flatMap((m) =>
+        m.id === milestoneId ? tasks : this.hydrateMilestone(m).dailyTasks,
       );
-    }
-
-    const hydrated = this.hydrateMilestone(milestone);
-    const updatedDailyTasks = hydrated.dailyTasks.map((t: DailyTask) => {
-      if (t.id === taskId) {
-        const nextState = !t.isCompleted;
-        return {
-          ...t,
-          isCompleted: nextState,
-          completedAt: nextState ? new Date().toISOString() : null,
-        };
-      }
-      return t;
-    });
-
-    const allDailyDone =
-      updatedDailyTasks.length > 0 &&
-      updatedDailyTasks.every((t: DailyTask) => t.isCompleted);
-
-    const updated = await this.prisma.roadmapMilestone.update({
-      where: { id: milestoneId },
-      data: {
-        isCompleted: allDailyDone,
-        completedAt: allDailyDone ? new Date() : null,
-        description: JSON.stringify({
-          summary: hydrated.description,
-          dailyTasks: updatedDailyTasks,
-        }),
-      },
-    });
-
-    // Recalculate roadmap progress
-    const allMilestones = await this.prisma.roadmapMilestone.findMany({
-      where: { roadmapId: milestone.roadmapId },
-    });
-
-    let totalTasks = 0;
-    let completedTasks = 0;
-
-    for (const m of allMilestones) {
-      if (m.id === milestoneId) {
-        totalTasks += updatedDailyTasks.length;
-        completedTasks += updatedDailyTasks.filter(
-          (t: DailyTask) => t.isCompleted,
-        ).length;
-        continue;
-      }
-      const h = this.hydrateMilestone(m);
-      totalTasks += h.dailyTasks.length;
-      completedTasks += h.dailyTasks.filter(
-        (t: DailyTask) => t.isCompleted,
+      const completedCount = allTasks.filter((t) => t.isCompleted).length;
+      const completedSprints = milestones.filter((m) =>
+        m.id === milestoneId ? complete : m.isCompleted,
       ).length;
-    }
-
-    const progressPercent =
-      totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
-
-    await this.prisma.roadmap.update({
-      where: { id: milestone.roadmapId },
-      data: { progressPercent },
+      const progressPercent = Math.round(
+        100 *
+          (allTasks.length
+            ? completedCount / allTasks.length
+            : completedSprints / milestones.length),
+      );
+      await tx.roadmap.update({ where: { id: roadmapId }, data: { progressPercent } });
+      return {
+        milestone: { ...updated, description: hydrated.description, dailyTasks: tasks },
+        progressPercent,
+        completedCount,
+        totalCount: allTasks.length,
+      };
     });
-
-    return {
-      milestone: {
-        ...updated,
-        description: hydrated.description,
-        dailyTasks: updatedDailyTasks,
-      },
-      progressPercent,
-      completedCount: completedTasks,
-      totalCount: totalTasks,
-    };
   }
 
   /**

@@ -15,7 +15,7 @@ vi.mock('next/navigation', () => ({
   }),
 }));
 
-const mockRoadmapData = {
+const legacyRoadmap = {
   id: 'rm-1',
   targetRole: 'Cloud Solutions Architect',
   estimatedMonths: 6,
@@ -90,6 +90,39 @@ const mockRoadmapData = {
   ],
 };
 
+const mockRoadmapData = {
+  ...legacyRoadmap,
+  milestones: legacyRoadmap.milestones.map((milestone) => ({
+    ...milestone,
+    dailyTasks: milestone.dailyTasks.map((task) => ({
+      ...task,
+      steps: [
+        {
+          id: 'concept',
+          title: 'Concepts & Theory',
+          instruction: task.learningFocus,
+          complete: task.isCompleted,
+        },
+        {
+          id: 'lab',
+          title: 'Hands-on Lab Exercise',
+          instruction: task.actionItem,
+          complete: task.isCompleted,
+        },
+      ],
+    })),
+  })),
+};
+const completedSprint = {
+  ...mockRoadmapData.milestones[0],
+  isCompleted: true,
+  dailyTasks: mockRoadmapData.milestones[0].dailyTasks.map((task) => ({
+    ...task,
+    isCompleted: true,
+    steps: task.steps.map((step) => ({ ...step, complete: true })),
+  })),
+};
+
 describe('TrackRoadmapPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -152,8 +185,46 @@ describe('TrackRoadmapPage', () => {
     expect(screen.getAllByText('Concepts & Theory').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Hands-on Lab Exercise').length).toBeGreaterThan(0);
     expect(
-      screen.getByText('Study consistency models and network partition scenarios.'),
+      screen.getByText('Analyze heartbeat timeouts and split-vote mitigation.'),
     ).toBeInTheDocument();
+  });
+
+  it('loads legacy missions without checklist steps and saves whole-mission progress', async () => {
+    const legacySprint = legacyRoadmap.milestones[0];
+    vi.mocked(global.fetch)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => legacyRoadmap,
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          milestone: {
+            ...legacySprint,
+            isCompleted: true,
+            dailyTasks: legacySprint.dailyTasks.map((task) => ({ ...task, isCompleted: true })),
+          },
+          progressPercent: 100,
+        }),
+      } as Response);
+
+    render(<TrackRoadmapPage />);
+
+    const taskCheckbox = await screen.findByRole('checkbox', {
+      name: 'Toggle Day 2: Raft Consensus Protocol & Leader Election',
+    });
+    expect(taskCheckbox).not.toBeChecked();
+    expect(screen.getByText(legacySprint.dailyTasks[1].learningFocus)).toBeInTheDocument();
+    expect(screen.getByText(legacySprint.dailyTasks[1].actionItem)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Complete step' })).not.toBeInTheDocument();
+
+    fireEvent.click(taskCheckbox);
+
+    await waitFor(() => expect(taskCheckbox).toBeChecked());
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/api/v1/roadmap/milestones/m-1/tasks/d2/toggle'),
+      expect.objectContaining({ method: 'PATCH' }),
+    );
   });
 
   it('toggles individual daily tasks and calls the API endpoint', async () => {
@@ -165,7 +236,7 @@ describe('TrackRoadmapPage', () => {
       .mockResolvedValueOnce({
         ok: true,
         json: async () => ({
-          milestone: { id: 'm-1', isCompleted: false },
+          milestone: completedSprint,
           progressPercent: 66,
         }),
       } as unknown as Response);
@@ -186,8 +257,7 @@ describe('TrackRoadmapPage', () => {
 
     fireEvent.click(taskCheckbox);
 
-    // Optimistically checked
-    expect(taskCheckbox).toBeChecked();
+    await waitFor(() => expect(screen.getByText('2/2 missions')).toBeInTheDocument());
 
     // Verify PATCH was sent to task toggle endpoint
     expect(global.fetch).toHaveBeenCalledWith(
@@ -207,7 +277,7 @@ describe('TrackRoadmapPage', () => {
       .mockResolvedValueOnce({
         ok: true,
         json: async () => ({
-          milestone: { id: 'm-1', isCompleted: true },
+          milestone: completedSprint,
           progressPercent: 100,
         }),
       } as unknown as Response);
@@ -227,7 +297,7 @@ describe('TrackRoadmapPage', () => {
 
     fireEvent.click(sprintCheckbox);
 
-    expect(sprintCheckbox).toBeChecked();
+    await waitFor(() => expect(sprintCheckbox).toBeChecked());
 
     expect(global.fetch).toHaveBeenCalledWith(
       expect.stringContaining('/api/v1/roadmap/milestones/m-1/toggle'),
@@ -275,6 +345,46 @@ describe('TrackRoadmapPage', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('keeps a failed step open, retries the save, and resumes at the saved step on return', async () => {
+    const sprint = mockRoadmapData.milestones[0];
+    const savedSprint = {
+      ...sprint,
+      dailyTasks: sprint.dailyTasks.map((task) =>
+        task.id === 'd2'
+          ? {
+              ...task,
+              steps: task.steps.map((step) => ({ ...step, complete: step.id === 'concept' })),
+            }
+          : task,
+      ),
+    };
+    const response = (body: unknown, ok = true) => ({ ok, json: async () => body }) as Response;
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(response(mockRoadmapData))
+      .mockResolvedValueOnce(response({ message: 'Please retry this step.' }, false))
+      .mockResolvedValueOnce(response({ milestone: savedSprint, progressPercent: 33 }))
+      .mockResolvedValueOnce(response({ ...mockRoadmapData, milestones: [savedSprint] }));
+    const first = render(<TrackRoadmapPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Complete step' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Please retry this step.');
+    expect(screen.getByText('0 of 2 steps complete')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Complete step' }));
+    expect(await screen.findByText('1 of 2 steps complete')).toBeVisible();
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/m-1/tasks/d2/steps/concept'),
+      expect.objectContaining({
+        method: 'PATCH',
+        body: JSON.stringify({ complete: true, values: [] }),
+      }),
+    );
+    first.unmount();
+    render(<TrackRoadmapPage />);
+    expect(
+      await screen.findByText('Implement a minimal Raft state-machine simulation.'),
+    ).toBeVisible();
+    expect(screen.getByText('1 of 2 steps complete')).toBeVisible();
+  });
+
   it('renders multi-roadmap switcher tabs and switches active roadmap', async () => {
     vi.mocked(global.fetch).mockResolvedValueOnce({
       ok: true,
@@ -284,9 +394,9 @@ describe('TrackRoadmapPage', () => {
     render(<TrackRoadmapPage />);
 
     await waitFor(() => {
-      expect(screen.getByText('Active Roadmaps (2):')).toBeInTheDocument();
+      expect(screen.getByText('Switch roadmap')).toBeInTheDocument();
       expect(screen.getAllByText('Cloud Solutions Architect').length).toBeGreaterThan(0);
-      expect(screen.getByText('AI / ML Platform Engineer')).toBeInTheDocument();
+
     });
 
     vi.mocked(global.fetch).mockResolvedValueOnce({
@@ -299,6 +409,7 @@ describe('TrackRoadmapPage', () => {
       }),
     } as unknown as Response);
 
+    fireEvent.click(screen.getByText('Switch roadmap'));
     const aiTab = screen.getByRole('button', { name: /AI \/ ML Platform Engineer/i });
     fireEvent.click(aiTab);
 
@@ -355,7 +466,7 @@ describe('TrackRoadmapPage', () => {
       .mockResolvedValueOnce({
         ok: true,
         json: async () => ({
-          milestone: { id: 'm-1', isCompleted: false },
+          milestone: completedSprint,
           progressPercent: 66,
         }),
       } as unknown as Response);

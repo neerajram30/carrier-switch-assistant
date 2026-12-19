@@ -65,6 +65,8 @@ Feature modules should initially include authentication, profiles, target roles,
 6. As users complete tasks or projects, the API records progress and recomputes readiness indicators.
 7. If Redis and the background worker are adopted, Redis will cache frequently read data and coordinate asynchronous tasks; PostgreSQL remains the source of truth.
 
+The tracker presents daily roadmap tasks as missions. The roadmap API supplies checklist steps for existing tasks and stores step completion and saved practice CIDRs in the milestone's existing daily-task JSON. A step save, daily-task completion, or sprint completion updates the affected tasks and roadmap percentage in one transaction after checking ownership. The roadmap percentage counts finished daily tasks. Each mission also shows its own partial progress.
+
 ## 5. AI flow
 
 1. The user requests an action such as roadmap generation, resume feedback, or interview-question practice.

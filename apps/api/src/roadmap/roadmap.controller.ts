@@ -8,7 +8,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { IsArray, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsArray, IsIn, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import { AuthGuard } from '../common/auth/auth.guard.js';
 import { CurrentUser } from '../common/auth/current-user.decorator.js';
 import { RoadmapService } from './roadmap.service.js';
@@ -26,6 +26,16 @@ export class SelectCareerPathDto {
   @IsString({ each: true })
   @IsOptional()
   bridgeSkills?: string[];
+}
+
+export class SaveMissionStepDto {
+  @IsIn([true, false])
+  complete: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  values?: string[];
 }
 
 @Controller()
@@ -75,6 +85,24 @@ export class RoadmapController {
     @Param('taskId') taskId: string,
   ) {
     return this.roadmapService.toggleDailyTask(userId, milestoneId, taskId);
+  }
+
+  @Patch('roadmap/milestones/:milestoneId/tasks/:taskId/steps/:stepId')
+  saveMissionStep(
+    @CurrentUser('id') userId: string,
+    @Param('milestoneId') milestoneId: string,
+    @Param('taskId') taskId: string,
+    @Param('stepId') stepId: string,
+    @Body() dto: SaveMissionStepDto,
+  ) {
+    return this.roadmapService.saveMissionStep(
+      userId,
+      milestoneId,
+      taskId,
+      stepId,
+      dto.complete,
+      dto.values ?? [],
+    );
   }
 
   @Get('roadmap/activity')

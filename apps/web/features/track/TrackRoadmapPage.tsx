@@ -1,34 +1,19 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { Heading } from '@astryxdesign/core/Heading';
 import { VStack } from '@astryxdesign/core/Stack';
-import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Text } from '@astryxdesign/core/Text';
-import {
-  AlertTriangle,
-  ArrowRight,
-  BookOpen,
-  Calendar,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Clock,
-  Compass,
-  ListTodo,
-  Sparkles,
-  Target,
-  Terminal,
-} from 'lucide-react';
+import { AlertTriangle, ArrowRight, ChevronDown, Compass, Target } from 'lucide-react';
 
 import { InternalPageLayout } from '@/features/navigation/InternalPageLayout';
 import { getAuthHeaders } from '@/lib/auth-headers';
-import { readClientCache, writeClientCache } from '@/lib/client-cache';
+import { MissionCard, type MissionStep } from './MissionCard';
+import styles from './missions.module.css';
 import { TrackRoadmapSkeleton } from './TrackRoadmapSkeleton';
 
 export interface DailyTask {
@@ -41,6 +26,7 @@ export interface DailyTask {
   duration: string;
   isCompleted: boolean;
   completedAt?: string | null;
+  steps: MissionStep[];
 }
 
 export interface TrackMilestone {
@@ -61,6 +47,8 @@ export interface ActiveRoadmapSummary {
   milestonesCount?: number;
 }
 
+type ApiDailyTask = Omit<DailyTask, 'steps'> & { steps?: MissionStep[] | null };
+
 interface ApiMilestone {
   id: string;
   weekRange?: string;
@@ -71,68 +59,65 @@ interface ApiMilestone {
   isCompleted?: boolean;
   completed?: boolean;
   category?: string;
-  dailyTasks?: DailyTask[];
+  dailyTasks?: ApiDailyTask[];
 }
 
-interface CachedTrackPayload {
-  roadmaps: ActiveRoadmapSummary[];
-  activeRoadmapId: string | null;
-  targetRole: string;
-  milestones: TrackMilestone[];
+function normalizeDailyTasks(tasks?: ApiDailyTask[]): DailyTask[] {
+  return Array.isArray(tasks)
+    ? tasks.map((task) => ({ ...task, steps: Array.isArray(task.steps) ? task.steps : [] }))
+    : [];
 }
+
+function currentMission(milestone: TrackMilestone) {
+  const unfinished = milestone.dailyTasks.filter((task) => !task.isCompleted);
+  return unfinished.find((task) => task.steps.some((step) => step.complete)) ?? unfinished[0];
+}
+
+const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
 
 export function TrackRoadmapPage() {
   const { data: session, status } = useSession();
-  const sessionUserId = session?.user?.id ?? undefined;
-  const sessionApiToken = session?.user?.apiToken ?? undefined;
-  const searchParams = useSearchParams();
-  const paramRoadmapId = searchParams?.get('roadmapId') || null;
-  const initialCacheKey = `track:${paramRoadmapId || 'default'}`;
-  const initialCached = readClientCache<CachedTrackPayload>(initialCacheKey);
+  const paramRoadmapId = useSearchParams()?.get('roadmapId') ?? null;
+  return (
+    <TrackContent
+      key={JSON.stringify([session?.user?.id, paramRoadmapId])}
+      session={session}
+      status={status}
+      initialId={paramRoadmapId}
+    />
+  );
+}
 
-  const [activeRoadmapId, setActiveRoadmapId] = useState<string | null>(
-    () => initialCached?.activeRoadmapId ?? paramRoadmapId,
-  );
-  const [roadmaps, setRoadmaps] = useState<ActiveRoadmapSummary[]>(
-    () => initialCached?.roadmaps ?? [],
-  );
-  const [targetRole, setTargetRole] = useState<string>(
-    () => initialCached?.targetRole ?? '',
-  );
-  const currentRole = useSyncExternalStore(
-    (onStoreChange) => {
-      window.addEventListener('storage', onStoreChange);
-      return () => window.removeEventListener('storage', onStoreChange);
-    },
-    () => {
-      try {
-        const stored = sessionStorage.getItem('csa_career_profile');
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (parsed && typeof parsed.currentRole === 'string') {
-            return parsed.currentRole;
-          }
-        }
-      } catch {
-        // Ignore fallback
-      }
-      return 'Software Engineer';
-    },
-    () => 'Software Engineer',
-  );
-  const [milestones, setMilestones] = useState<TrackMilestone[]>(
-    () => initialCached?.milestones ?? [],
-  );
-  const [loading, setLoading] = useState<boolean>(() => !initialCached);
+function TrackContent({
+  session,
+  status,
+  initialId,
+}: {
+  session: ReturnType<typeof useSession>['data'];
+  status: string;
+  initialId: string | null;
+}) {
+  const sessionUserId = session?.user?.id;
+  const sessionApiToken = session?.user?.apiToken;
+  const [requestedId, setRequestedId] = useState(initialId);
+  const [activeRoadmapId, setActiveRoadmapId] = useState(initialId);
+  const [roadmaps, setRoadmaps] = useState<ActiveRoadmapSummary[]>([]);
+  const [targetRole, setTargetRole] = useState('');
+  const [milestones, setMilestones] = useState<TrackMilestone[]>([]);
+  const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<'all' | 'active' | 'completed'>('all');
-  const [expandedMilestones, setExpandedMilestones] = useState<Record<string, boolean>>(() => {
-    if (!initialCached?.milestones?.length) return {};
-    const firstActive = initialCached.milestones.find((m) => !m.completed);
-    const target = firstActive || initialCached.milestones[0];
-    return target ? { [target.id]: true } : {};
-  });
-  const [syncTrigger, setSyncTrigger] = useState<number>(0);
+  const [filter, setFilter] = useState('all');
+  const [expandedMilestones, setExpandedMilestones] = useState<Record<string, boolean>>({});
+  const [expandedTask, setExpandedTask] = useState<Record<string, string | null>>({});
+  const [featured, setFeatured] = useState<{ sprint: string; task: string } | null>(null);
+  const [syncTrigger, setSyncTrigger] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
+  const [saveError, setSaveError] = useState<{
+    milestoneId: string;
+    taskId?: string;
+    message: string;
+  } | null>(null);
 
   useEffect(() => {
     if (status === 'authenticated' && session?.user) {
@@ -160,10 +145,7 @@ export function TrackRoadmapPage() {
 
     async function loadTrackData() {
       try {
-        const apiUrl = (
-          process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'
-        ).replace(/\/+$/, '');
-        const query = activeRoadmapId ? `?roadmapId=${encodeURIComponent(activeRoadmapId)}` : '';
+        const query = requestedId ? `?roadmapId=${encodeURIComponent(requestedId)}` : '';
         const res = await fetch(`${apiUrl}/api/v1/roadmap${query}`, {
           headers: getAuthHeaders(sessionUserId, sessionApiToken),
           signal: controller.signal,
@@ -178,12 +160,11 @@ export function TrackRoadmapPage() {
         }
 
         const data = await res.json();
+        if (!isMounted) return;
         if (data) {
           const nextRoadmaps: ActiveRoadmapSummary[] = Array.isArray(data.roadmaps)
             ? data.roadmaps
             : [];
-          const nextActiveId: string | null = data.id || activeRoadmapId || null;
-          const nextTargetRole: string = data.targetRole || '';
 
           if (Array.isArray(data.roadmaps)) {
             setRoadmaps(nextRoadmaps);
@@ -203,34 +184,21 @@ export function TrackRoadmapPage() {
               duration: m.duration,
               completed: Boolean(m.isCompleted ?? m.completed),
               category: m.category || 'Architecture',
-              dailyTasks: Array.isArray(m.dailyTasks) ? m.dailyTasks : [],
+              dailyTasks: normalizeDailyTasks(m.dailyTasks),
             }));
 
             setMilestones(mapped);
 
-            // Preserve user's expanded state if already populated from cache
-            setExpandedMilestones((prev) => {
-              if (Object.keys(prev).length > 0) return prev;
-              const initialExpanded: Record<string, boolean> = {};
-              const firstActive = mapped.find((m) => !m.completed);
-              if (firstActive) {
-                initialExpanded[firstActive.id] = true;
-              } else if (mapped.length > 0) {
-                initialExpanded[mapped[0].id] = true;
-              }
-              return initialExpanded;
-            });
-
-            const payload: CachedTrackPayload = {
-              roadmaps: nextRoadmaps,
-              activeRoadmapId: nextActiveId,
-              targetRole: nextTargetRole,
-              milestones: mapped,
-            };
-            writeClientCache(`track:${nextActiveId || 'default'}`, payload);
-            if (!activeRoadmapId) {
-              writeClientCache('track:default', payload);
-            }
+            const first =
+              mapped.find(
+                (m) => !m.completed && currentMission(m)?.steps.some((s) => s.complete),
+              ) ??
+              mapped.find((m) => !m.completed) ??
+              mapped[0];
+            setExpandedMilestones(first ? { [first.id]: true } : {});
+            const mission = first && currentMission(first);
+            setFeatured(mission ? { sprint: first.id, task: mission.id } : null);
+            setExpandedTask(mission ? { [first.id]: mission.id } : {});
           } else {
             setMilestones([]);
           }
@@ -260,40 +228,16 @@ export function TrackRoadmapPage() {
       clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [activeRoadmapId, syncTrigger, status, sessionUserId, sessionApiToken]);
+  }, [requestedId, syncTrigger, status, sessionUserId, sessionApiToken]);
 
-  // Keep session cache synchronized after task/milestone completion toggles
-  useEffect(() => {
-    if (!loading && !fetchError && milestones.length > 0) {
-      writeClientCache<CachedTrackPayload>(`track:${activeRoadmapId || 'default'}`, {
-        roadmaps,
-        activeRoadmapId,
-        targetRole,
-        milestones,
-      });
-    }
-  }, [loading, fetchError, roadmaps, activeRoadmapId, targetRole, milestones]);
-
-  const handleSwitchRoadmap = (newRoadmapId: string) => {
-    if (newRoadmapId === activeRoadmapId) return;
-    const cachedTarget = readClientCache<CachedTrackPayload>(`track:${newRoadmapId}`);
-    if (cachedTarget) {
-      setRoadmaps(cachedTarget.roadmaps);
-      setTargetRole(cachedTarget.targetRole);
-      setMilestones(cachedTarget.milestones);
-      setLoading(false);
-    } else {
-      setLoading(true);
-    }
+  const handleSwitchRoadmap = (id: string) => {
+    if (saving.current || id === activeRoadmapId) return;
+    setLoading(true);
     setFetchError(null);
-    setActiveRoadmapId(newRoadmapId);
-    if (typeof window !== 'undefined') {
-      window.history.pushState(
-        null,
-        '',
-        `/track?roadmapId=${encodeURIComponent(newRoadmapId)}`,
-      );
-    }
+    setSaveError(null);
+    setFilter('all');
+    setRequestedId(id);
+    window.history.pushState(null, '', `/track?roadmapId=${encodeURIComponent(id)}`);
   };
 
   const handleRetrySync = () => {
@@ -302,118 +246,68 @@ export function TrackRoadmapPage() {
     setSyncTrigger((prev) => prev + 1);
   };
 
-  const toggleExpand = (id: string) => {
-    setExpandedMilestones((prev) => ({
-      ...prev,
-      [id]: !prev[id],
-    }));
-  };
-
-  const expandAll = () => {
-    const allExp: Record<string, boolean> = {};
-    milestones.forEach((m) => {
-      allExp[m.id] = true;
-    });
-    setExpandedMilestones(allExp);
-  };
-
-  const collapseAll = () => {
-    setExpandedMilestones({});
-  };
-
-  // Toggle whole milestone
-  const handleToggleMilestone = async (milestoneId: string) => {
-    setMilestones((prev) =>
-      prev.map((m) => {
-        if (m.id === milestoneId) {
-          const nextState = !m.completed;
-          return {
-            ...m,
-            completed: nextState,
-            dailyTasks: m.dailyTasks.map((t) => ({
-              ...t,
-              isCompleted: nextState,
-            })),
-          };
-        }
-        return m;
-      }),
-    );
-
+  async function updateProgress(
+    milestone: TrackMilestone,
+    task?: DailyTask,
+    stepId?: string,
+    complete?: boolean,
+    values?: string[],
+  ) {
+    if (saving.current) return false;
+    saving.current = true;
+    setBusy(true);
+    setSaveError(null);
+    const path = [
+      milestone.id,
+      ...(task ? ['tasks', task.id] : []),
+      ...(stepId ? ['steps', stepId] : ['toggle']),
+    ];
     try {
-      const apiUrl = (
-        process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'
-      ).replace(/\/+$/, '');
-      const res = await fetch(`${apiUrl}/api/v1/roadmap/milestones/${milestoneId}/toggle`, {
-        method: 'PATCH',
-        headers: getAuthHeaders(sessionUserId, sessionApiToken),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        if (typeof data.progressPercent === 'number' && activeRoadmapId) {
-          setRoadmaps((prev) =>
-            prev.map((r) =>
-              r.id === activeRoadmapId
-                ? { ...r, progressPercent: data.progressPercent }
-                : r,
-            ),
-          );
-        }
-      }
-    } catch {
-      // Graceful degradation
-    }
-  };
-
-  // Toggle individual daily task
-  const handleToggleDailyTask = async (milestoneId: string, taskId: string) => {
-    setMilestones((prev) =>
-      prev.map((m) => {
-        if (m.id === milestoneId) {
-          const updatedTasks = m.dailyTasks.map((t) =>
-            t.id === taskId ? { ...t, isCompleted: !t.isCompleted } : t,
-          );
-          const allCompleted =
-            updatedTasks.length > 0 && updatedTasks.every((t) => t.isCompleted);
-          return {
-            ...m,
-            completed: allCompleted,
-            dailyTasks: updatedTasks,
-          };
-        }
-        return m;
-      }),
-    );
-
-    try {
-      const apiUrl = (
-        process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'
-      ).replace(/\/+$/, '');
-      const res = await fetch(
-        `${apiUrl}/api/v1/roadmap/milestones/${milestoneId}/tasks/${taskId}/toggle`,
+      const response = await fetch(
+        `${apiUrl}/api/v1/roadmap/milestones/${path.map(encodeURIComponent).join('/')}`,
         {
           method: 'PATCH',
           headers: getAuthHeaders(sessionUserId, sessionApiToken),
+          body: stepId ? JSON.stringify({ complete, values }) : undefined,
         },
       );
-
-      if (res.ok) {
-        const data = await res.json();
-        if (typeof data.progressPercent === 'number' && activeRoadmapId) {
-          setRoadmaps((prev) =>
-            prev.map((r) =>
-              r.id === activeRoadmapId
-                ? { ...r, progressPercent: data.progressPercent }
-                : r,
-            ),
-          );
-        }
-      }
-    } catch {
-      // Graceful degradation
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(
+          typeof data.message === 'string'
+            ? data.message
+            : 'Could not save progress. Please try again.',
+        );
+      setMilestones((prev) =>
+        prev.map((m) =>
+          m.id === milestone.id
+            ? {
+                ...m,
+                completed: data.milestone.isCompleted,
+                dailyTasks: normalizeDailyTasks(data.milestone.dailyTasks),
+              }
+            : m,
+        ),
+      );
+      setRoadmaps((prev) =>
+        prev.map((r) =>
+          r.id === activeRoadmapId ? { ...r, progressPercent: data.progressPercent } : r,
+        ),
+      );
+      return true;
+    } catch (error) {
+      setSaveError({
+        milestoneId: milestone.id,
+        taskId: task?.id,
+        message:
+          error instanceof Error ? error.message : 'Could not save progress. Please try again.',
+      });
+      return false;
+    } finally {
+      saving.current = false;
+      setBusy(false);
     }
-  };
+  }
 
   // Metrics calculation
   let totalDailyTasks = 0;
@@ -428,9 +322,7 @@ export function TrackRoadmapPage() {
     totalDailyTasks > 0
       ? Math.round((completedDailyTasks / totalDailyTasks) * 100)
       : milestones.length > 0
-        ? Math.round(
-            (milestones.filter((m) => m.completed).length / milestones.length) * 100,
-          )
+        ? Math.round((milestones.filter((m) => m.completed).length / milestones.length) * 100)
         : 0;
 
   const completedMilestonesCount = milestones.filter((m) => m.completed).length;
@@ -442,6 +334,42 @@ export function TrackRoadmapPage() {
   });
 
   const hasSelectedPath = Boolean(targetRole && targetRole.trim().length > 0);
+  const featuredSprint = filter === 'all' && milestones.find((m) => m.id === featured?.sprint);
+  const featuredTask =
+    featuredSprint && featuredSprint.dailyTasks.find((task) => task.id === featured?.task);
+
+  function missionCard(m: TrackMilestone, task: DailyTask, context?: string) {
+    const expanded = expandedTask[m.id] === task.id;
+    const nextSprint = milestones.find((sprint) => currentMission(sprint));
+    const next = nextSprint && currentMission(nextSprint);
+    return (
+      <MissionCard
+        key={m.id + '/' + task.id}
+        task={task}
+        context={context}
+        expanded={expanded}
+        busy={busy}
+        onExpand={() => setExpandedTask((prev) => ({ ...prev, [m.id]: expanded ? null : task.id }))}
+        onToggleTask={() => void updateProgress(m, task)}
+        onNextMission={
+          task.isCompleted && next && nextSprint
+            ? () => {
+                setFilter('all');
+                setFeatured({ sprint: nextSprint.id, task: next.id });
+                setExpandedTask((prev) => ({ ...prev, [nextSprint.id]: next.id }));
+                requestAnimationFrame(() => document.getElementById('current-mission')?.focus());
+              }
+            : undefined
+        }
+        error={
+          saveError?.milestoneId === m.id && saveError.taskId === task.id
+            ? saveError.message
+            : undefined
+        }
+        save={(stepId, complete, values) => updateProgress(m, task, stepId, complete, values)}
+      />
+    );
+  }
 
   return (
     <InternalPageLayout
@@ -450,9 +378,6 @@ export function TrackRoadmapPage() {
       badgeIcon={<Target size={12} />}
       badgeSecondaryText="Daily Learning & Micro-Task Engine"
       title="Track Roadmap Progress"
-      description={`Systematic daily execution plan calibrated from your ${currentRole} baseline toward ${
-        hasSelectedPath ? targetRole : 'your chosen target role'
-      }.`}
       current="track"
     >
       {/* LOADING SKELETON STATE */}
@@ -469,8 +394,7 @@ export function TrackRoadmapPage() {
             padding: '36px 32px',
             textAlign: 'center',
             borderRadius: 16,
-            boxShadow:
-              '0 20px 50px rgba(0, 0, 0, 0.8), 0 0 20px rgba(239, 68, 68, 0.2)',
+            boxShadow: '0 20px 50px rgba(0, 0, 0, 0.8), 0 0 20px rgba(239, 68, 68, 0.2)',
           }}
         >
           <VStack gap={4} align="center">
@@ -561,14 +485,10 @@ export function TrackRoadmapPage() {
               <Heading level={2} weight="semibold">
                 No Target Career Path Selected Yet
               </Heading>
-              <Text
-                type="supporting"
-                color="secondary"
-                style={{ maxWidth: 520, lineHeight: 1.6 }}
-              >
-                To generate your daily tasks, learning objectives, and weekly
-                milestone sprints, explore our interactive trajectory constellation
-                and lock in your target destination.
+              <Text type="supporting" color="secondary" style={{ maxWidth: 520, lineHeight: 1.6 }}>
+                To generate your daily tasks, learning objectives, and weekly milestone sprints,
+                explore our interactive trajectory constellation and lock in your target
+                destination.
               </Text>
             </VStack>
             <Link href="/explore" style={{ textDecoration: 'none' }}>
@@ -602,1026 +522,141 @@ export function TrackRoadmapPage() {
 
       {/* MAIN ROADMAP TRACK CONTENT */}
       {!loading && !fetchError && (hasSelectedPath || milestones.length > 0) && (
-        <VStack gap={6} width="100%">
-          {/* Executive Overview & Macro Progress Deck */}
-          <div
-            style={{
-              background: 'var(--color-carbon-surface, #151621)',
-              border: '1px solid var(--color-gunmetal, #1f2433)',
-              borderRadius: 16,
-              padding: 'clamp(14px, 3vw, 28px)',
-              boxShadow:
-                'var(--shadow-subtle, rgba(255, 255, 255, 0.25) 0px 1px 3px 0px inset)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 20,
-            }}
-          >
-            {/* MULTI-ROADMAP SWITCHER BAR */}
-            {roadmaps.length > 0 && (
-              <div
-                className="flex flex-col gap-2.5 pb-4 border-b border-[#1f2433] w-full min-w-0"
-              >
-                {/* Active Roadmaps Title at Top */}
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    style={{
-                      fontSize: '0.72rem',
-                      fontWeight: 700,
-                      color: 'var(--color-muted-steel, #646e87)',
-                      letterSpacing: '0.06em',
-                      textTransform: 'uppercase',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    Active Roadmaps ({roadmaps.length}):
-                  </span>
-                </div>
-
-                {/* Tabs Underneath: Scrollable Single Line on Mobile, Wrapping on Desktop */}
-                <div
-                  className="flex items-center gap-2 w-full min-w-0 flex-nowrap overflow-x-auto sm:flex-wrap [&::-webkit-scrollbar]:hidden"
-                  style={{
-                    WebkitOverflowScrolling: 'touch',
-                    scrollbarWidth: 'none',
-                    msOverflowStyle: 'none',
-                    paddingBottom: 2,
-                  }}
-                >
-                  {roadmaps.map((rm) => {
-                    const isCurrent =
-                      rm.id === activeRoadmapId ||
-                      rm.targetRole.toLowerCase() === targetRole.toLowerCase();
-
-                    return (
-                      <button
-                        key={rm.id}
-                        type="button"
-                        onClick={() => handleSwitchRoadmap(rm.id)}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          padding: '6px 14px',
-                          borderRadius: 9999,
-                          background: isCurrent
-                            ? 'linear-gradient(135deg, rgba(91, 99, 211, 0.4) 0%, rgba(21, 22, 33, 0.95) 100%)'
-                            : 'rgba(21, 22, 33, 0.7)',
-                          border: isCurrent
-                            ? '1.5px solid var(--color-periwinkle-glow, #98a4f7)'
-                            : '1px solid var(--color-gunmetal, #1f2433)',
-                          boxShadow: isCurrent
-                            ? '0 0 14px rgba(152, 164, 247, 0.35), inset 0 1px 2px rgba(255, 255, 255, 0.2)'
-                            : 'none',
-                          color: isCurrent
-                            ? '#ffffff'
-                            : 'var(--color-frost, #c9d3ee)',
-                          fontSize: '0.78rem',
-                          fontWeight: isCurrent ? 600 : 500,
-                          cursor: 'pointer',
-                          transition: 'all 0.18s ease',
-                          whiteSpace: 'nowrap',
-                          flexShrink: 0,
-                        }}
-                      >
-                        <span
-                          style={{
-                            color: isCurrent ? '#98a4f7' : '#646e87',
-                          }}
-                        >
-                          🎯
-                        </span>
-                        <span>{rm.targetRole}</span>
-                        <span
-                          style={{
-                            fontSize: '0.68rem',
-                            fontWeight: 700,
-                            padding: '2px 6px',
-                            borderRadius: 9999,
-                            background: isCurrent
-                              ? 'rgba(134, 239, 172, 0.22)'
-                              : 'rgba(255, 255, 255, 0.06)',
-                            color: isCurrent
-                              ? '#86EFAC'
-                              : 'var(--color-muted-steel, #646e87)',
-                          }}
-                        >
-                          {rm.progressPercent}%
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Trajectory Header & Action Buttons */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: 16,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <div
-                  style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: 12,
-                    background: 'rgba(91, 99, 211, 0.15)',
-                    border: '1px solid rgba(152, 164, 247, 0.3)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: 'var(--color-periwinkle-glow, #98a4f7)',
-                  }}
-                >
-                  <ListTodo size={22} />
-                </div>
+        <div className={styles.board}>
+          <header className={styles.header}>
+            <div>
+              <span className={styles.kicker}>Flight plan</span>
+              <h1>{targetRole || 'Your roadmap'}</h1>
+            </div>
+            {roadmaps.length > 1 && (
+              <details className={styles.switcher}>
+                <summary>
+                  Switch roadmap <ChevronDown size={15} />
+                </summary>
                 <div>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      marginBottom: 2,
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontSize: '0.72rem',
-                        fontWeight: 600,
-                        color: 'var(--color-periwinkle-glow, #98a4f7)',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
-                      }}
+                  {roadmaps.map((r) => (
+                    <button
+                      type="button"
+                      key={r.id}
+                      disabled={busy || r.id === activeRoadmapId}
+                      onClick={() => handleSwitchRoadmap(r.id)}
                     >
-                      Target Trajectory
-                    </span>
-                    <StatusDot variant="success" label="Active" />
-                  </div>
-                  <Heading
-                    level={2}
-                    weight="semibold"
-                    style={{ fontSize: '1.4rem', margin: 0 }}
-                  >
-                    {targetRole || 'Software Engineer Trajectory'}
-                  </Heading>
+                      {r.targetRole} · {r.progressPercent}%
+                    </button>
+                  ))}
                 </div>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Button
-                  label="Expand All"
-                  variant="ghost"
-                  size="sm"
-                  onClick={expandAll}
-                />
-                <Button
-                  label="Collapse All"
-                  variant="ghost"
-                  size="sm"
-                  onClick={collapseAll}
-                />
-              </div>
+              </details>
+            )}
+          </header>
+          {featuredSprint && featuredTask && (
+            <div id="current-mission" tabIndex={-1}>
+              {missionCard(featuredSprint, featuredTask, featuredSprint.category)}
             </div>
-
-            {/* Macro Progress Bar */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Sparkles
-                    size={14}
-                    style={{ color: 'var(--color-periwinkle-glow, #98a4f7)' }}
-                  />
-                  <span
-                    style={{
-                      fontSize: '0.85rem',
-                      fontWeight: 600,
-                      color: '#ffffff',
-                    }}
-                  >
-                    Roadmap Execution Progress
-                  </span>
-                </div>
-                <span
-                  style={{
-                    fontSize: '1rem',
-                    fontWeight: 700,
-                    color:
-                      progressPercent === 100
-                        ? '#86EFAC'
-                        : 'var(--color-periwinkle-glow, #98a4f7)',
-                  }}
-                >
-                  {progressPercent}% Complete
-                </span>
-              </div>
-              <div
-                style={{
-                  width: '100%',
-                  height: 10,
-                  borderRadius: 9999,
-                  background: 'var(--color-void-black, #0f101a)',
-                  border: '1px solid var(--color-gunmetal, #1f2433)',
-                  overflow: 'hidden',
-                }}
-              >
-                <div
-                  style={{
-                    height: '100%',
-                    width: `${progressPercent}%`,
-                    background:
-                      progressPercent === 100
-                        ? '#10b981'
-                        : 'linear-gradient(90deg, #5b63d3, #7c87f7, #38bdf8)',
-                    borderRadius: 9999,
-                    transition: 'width 0.4s ease',
-                  }}
-                />
-              </div>
-            </div>
-
-            {/* Summary Stat Grid */}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-                gap: 12,
-                paddingTop: 12,
-                borderTop: '1px solid var(--color-gunmetal, #1f2433)',
-              }}
-            >
-              <div
-                style={{
-                  padding: '10px 14px',
-                  borderRadius: 8,
-                  background: 'var(--color-void-black, #0f101a)',
-                  border: '1px solid var(--color-gunmetal, #1f2433)',
-                }}
-              >
-                <span
-                  style={{
-                    fontSize: '0.74rem',
-                    color: 'var(--color-muted-steel, #646e87)',
-                  }}
-                >
-                  Daily Tasks Finished
-                </span>
-                <div
-                  style={{
-                    fontSize: '1.15rem',
-                    fontWeight: 700,
-                    color: '#ffffff',
-                    marginTop: 2,
-                  }}
-                >
-                  {completedDailyTasks}{' '}
-                  <span
-                    style={{
-                      fontSize: '0.82rem',
-                      fontWeight: 400,
-                      color: 'var(--color-frost, #c9d3ee)',
-                    }}
-                  >
-                    / {totalDailyTasks} Days
-                  </span>
-                </div>
-              </div>
-
-              <div
-                style={{
-                  padding: '10px 14px',
-                  borderRadius: 8,
-                  background: 'var(--color-void-black, #0f101a)',
-                  border: '1px solid var(--color-gunmetal, #1f2433)',
-                }}
-              >
-                <span
-                  style={{
-                    fontSize: '0.74rem',
-                    color: 'var(--color-muted-steel, #646e87)',
-                  }}
-                >
-                  Sprints Completed
-                </span>
-                <div
-                  style={{
-                    fontSize: '1.15rem',
-                    fontWeight: 700,
-                    color: '#ffffff',
-                    marginTop: 2,
-                  }}
-                >
-                  {completedMilestonesCount}{' '}
-                  <span
-                    style={{
-                      fontSize: '0.82rem',
-                      fontWeight: 400,
-                      color: 'var(--color-frost, #c9d3ee)',
-                    }}
-                  >
-                    / {milestones.length} Sprints
-                  </span>
-                </div>
-              </div>
-
-              <div
-                style={{
-                  padding: '10px 14px',
-                  borderRadius: 8,
-                  background: 'var(--color-void-black, #0f101a)',
-                  border: '1px solid var(--color-gunmetal, #1f2433)',
-                }}
-              >
-                <span
-                  style={{
-                    fontSize: '0.74rem',
-                    color: 'var(--color-muted-steel, #646e87)',
-                  }}
-                >
-                  Estimated Timeline
-                </span>
-                <div
-                  style={{
-                    fontSize: '1.15rem',
-                    fontWeight: 700,
-                    color: 'var(--color-periwinkle-glow, #98a4f7)',
-                    marginTop: 2,
-                  }}
-                >
-                  4 - 6 Months
-                </div>
-              </div>
-
-              <div
-                style={{
-                  padding: '10px 14px',
-                  borderRadius: 8,
-                  background: 'var(--color-void-black, #0f101a)',
-                  border: '1px solid var(--color-gunmetal, #1f2433)',
-                }}
-              >
-                <span
-                  style={{
-                    fontSize: '0.74rem',
-                    color: 'var(--color-muted-steel, #646e87)',
-                  }}
-                >
-                  Study Pace
-                </span>
-                <div
-                  style={{
-                    fontSize: '1.15rem',
-                    fontWeight: 700,
-                    color: '#86EFAC',
-                    marginTop: 2,
-                  }}
-                >
-                  ~8 hrs / week
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Sprints Filter & Navigation Bar */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: 12,
-            }}
-          >
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button
-                type="button"
-                onClick={() => setFilter('all')}
-                style={{
-                  background:
-                    filter === 'all'
-                      ? 'rgba(91, 99, 211, 0.2)'
-                      : 'var(--color-void-black, #0f101a)',
-                  color:
-                    filter === 'all'
-                      ? 'var(--color-periwinkle-glow, #98a4f7)'
-                      : 'var(--color-muted-steel, #646e87)',
-                  border:
-                    filter === 'all'
-                      ? '1px solid var(--color-periwinkle-glow, #98a4f7)'
-                      : '1px solid var(--color-gunmetal, #1f2433)',
-                  borderRadius: 9999,
-                  padding: '6px 16px',
-                  fontSize: '0.82rem',
-                  fontWeight: 500,
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease',
-                }}
-              >
-                All Sprints ({milestones.length})
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setFilter('active')}
-                style={{
-                  background:
-                    filter === 'active'
-                      ? 'rgba(91, 99, 211, 0.2)'
-                      : 'var(--color-void-black, #0f101a)',
-                  color:
-                    filter === 'active'
-                      ? 'var(--color-periwinkle-glow, #98a4f7)'
-                      : 'var(--color-muted-steel, #646e87)',
-                  border:
-                    filter === 'active'
-                      ? '1px solid var(--color-periwinkle-glow, #98a4f7)'
-                      : '1px solid var(--color-gunmetal, #1f2433)',
-                  borderRadius: 9999,
-                  padding: '6px 16px',
-                  fontSize: '0.82rem',
-                  fontWeight: 500,
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease',
-                }}
-              >
-                In Progress ({milestones.length - completedMilestonesCount})
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setFilter('completed')}
-                style={{
-                  background:
-                    filter === 'completed'
-                      ? 'rgba(16, 185, 129, 0.15)'
-                      : 'var(--color-void-black, #0f101a)',
-                  color:
-                    filter === 'completed'
-                      ? '#86EFAC'
-                      : 'var(--color-muted-steel, #646e87)',
-                  border:
-                    filter === 'completed'
-                      ? '1px solid #10b981'
-                      : '1px solid var(--color-gunmetal, #1f2433)',
-                  borderRadius: 9999,
-                  padding: '6px 16px',
-                  fontSize: '0.82rem',
-                  fontWeight: 500,
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease',
-                }}
-              >
-                Completed ({completedMilestonesCount})
-              </button>
-            </div>
-
-            <span
-              style={{
-                fontSize: '0.78rem',
-                color: 'var(--color-muted-steel, #646e87)',
-              }}
-            >
-              Click individual daily checkboxes to log micro-task completions.
+          )}
+          <div className={styles.routeSummary}>
+            <progress aria-label="Roadmap completion" value={progressPercent} max={100} />
+            <span>
+              {progressPercent}% complete · {completedDailyTasks}/{totalDailyTasks} missions ·{' '}
+              {completedMilestonesCount}/{milestones.length} sprints
             </span>
           </div>
-
-          {/* SPRINT ACCORDION LIST */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-            {filteredMilestones.map((milestone) => {
-              const isExpanded = Boolean(expandedMilestones[milestone.id]);
-              const mTasks = milestone.dailyTasks || [];
-              const mCompletedTasks = mTasks.filter((t) => t.isCompleted).length;
-              const mProgress =
-                mTasks.length > 0
-                  ? Math.round((mCompletedTasks / mTasks.length) * 100)
-                  : milestone.completed
-                    ? 100
-                    : 0;
-
-              return (
-                <div
-                  key={milestone.id}
-                  style={{
-                    background: 'var(--color-carbon-surface, #151621)',
-                    border: milestone.completed
-                      ? '1px solid rgba(16, 185, 129, 0.35)'
-                      : isExpanded
-                        ? '1px solid rgba(152, 164, 247, 0.4)'
-                        : '1px solid var(--color-gunmetal, #1f2433)',
-                    borderRadius: 14,
-                    overflow: 'hidden',
-                    boxShadow: isExpanded
-                      ? '0 8px 24px rgba(0, 0, 0, 0.45)'
-                      : 'none',
-                    transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
-                  }}
+          <div className={styles.toolbar}>
+            <div className={styles.filters} aria-label="Sprint filters">
+              {[
+                ['all', 'All Sprints', milestones.length],
+                ['active', 'In Progress', milestones.length - completedMilestonesCount],
+                ['completed', 'Completed', completedMilestonesCount],
+              ].map(([key, label, count]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={filter === key}
+                  onClick={() => setFilter(String(key))}
                 >
-                  {/* Sprint Card Header */}
-                  <div
-                    style={{
-                      padding: '18px 22px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      flexWrap: 'wrap',
-                      gap: 14,
-                      background: milestone.completed
-                        ? 'rgba(16, 185, 129, 0.04)'
-                        : isExpanded
-                          ? 'rgba(91, 99, 211, 0.05)'
-                          : 'transparent',
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 14,
-                        flex: 1,
-                        minWidth: 280,
-                      }}
-                    >
-                      {/* Checkbox for entire sprint */}
-                      <input
-                        type="checkbox"
-                        checked={milestone.completed}
-                        onChange={() => handleToggleMilestone(milestone.id)}
-                        aria-label={`Mark sprint ${milestone.title} as completed`}
-                        style={{
-                          width: 20,
-                          height: 20,
-                          accentColor: '#10b981',
-                          cursor: 'pointer',
-                          flexShrink: 0,
-                        }}
-                      />
-
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 4,
-                        }}
-                      >
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 8,
-                          }}
-                        >
-                          <span
-                            style={{
-                              fontSize: '0.72rem',
-                              fontWeight: 600,
-                              color: milestone.completed
-                                ? '#86EFAC'
-                                : 'var(--color-periwinkle-glow, #98a4f7)',
-                              background: milestone.completed
-                                ? 'rgba(16, 185, 129, 0.12)'
-                                : 'rgba(91, 99, 211, 0.15)',
-                              padding: '2px 8px',
-                              borderRadius: 4,
-                              letterSpacing: '0.04em',
-                              textTransform: 'uppercase',
-                            }}
-                          >
-                            {`${milestone.week} // ${milestone.category}`}
-                          </span>
-
-                          <span
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 4,
-                              fontSize: '0.74rem',
-                              color: 'var(--color-muted-steel, #646e87)',
-                            }}
-                          >
-                            <Clock size={12} />
-                            {milestone.duration}
-                          </span>
-                        </div>
-
-                        <Heading
-                          level={3}
-                          weight="medium"
-                          style={{
-                            fontSize: '1.08rem',
-                            margin: 0,
-                            color: milestone.completed
-                              ? 'var(--color-frost, #c9d3ee)'
-                              : '#ffffff',
-                            textDecoration: milestone.completed
-                              ? 'line-through'
-                              : 'none',
-                          }}
-                        >
-                          {milestone.title}
-                        </Heading>
-                      </div>
-                    </div>
-
-                    {/* Progress pill & Expand Button */}
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 16,
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 10,
-                        }}
-                      >
-                        <div
-                          style={{
-                            width: 100,
-                            height: 6,
-                            borderRadius: 9999,
-                            background: 'var(--color-void-black, #0f101a)',
-                            overflow: 'hidden',
-                          }}
-                        >
-                          <div
-                            style={{
-                              width: `${mProgress}%`,
-                              height: '100%',
-                              background:
-                                mProgress === 100 ? '#10b981' : '#7c87f7',
-                              borderRadius: 9999,
-                            }}
-                          />
-                        </div>
-                        <span
-                          style={{
-                            fontSize: '0.78rem',
-                            fontWeight: 600,
-                            color:
-                              mProgress === 100
-                                ? '#86EFAC'
-                                : 'var(--color-frost, #c9d3ee)',
-                          }}
-                        >
-                          {mCompletedTasks} / {mTasks.length} Days ({mProgress}%)
-                        </span>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => toggleExpand(milestone.id)}
-                        aria-label={
-                          isExpanded
-                            ? 'Collapse daily tasks'
-                            : 'Expand daily tasks'
-                        }
-                        style={{
-                          background: 'rgba(255, 255, 255, 0.05)',
-                          border: '1px solid var(--color-gunmetal, #1f2433)',
-                          borderRadius: 8,
-                          padding: '6px 12px',
-                          color: 'var(--color-frost, #c9d3ee)',
-                          fontSize: '0.8rem',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 6,
-                        }}
-                      >
-                        <span>{isExpanded ? 'Hide Days' : 'View Days'}</span>
-                        {isExpanded ? (
-                          <ChevronUp size={15} />
-                        ) : (
-                          <ChevronDown size={15} />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Expanded Daily Tasks & Learning Section */}
-                  {isExpanded && (
-                    <div
-                      style={{
-                        padding: '16px 22px 24px',
-                        borderTop: '1px solid var(--color-gunmetal, #1f2433)',
-                        background: 'var(--color-void-black, #0f101a)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 16,
-                      }}
-                    >
-                      {/* Sprint Overview */}
-                      <Text
-                        type="supporting"
-                        color="secondary"
-                        style={{
-                          fontSize: '0.88rem',
-                          lineHeight: 1.5,
-                          maxWidth: 820,
-                        }}
-                      >
-                        {milestone.description}
-                      </Text>
-
-                      {/* Daily Task List Header */}
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 8,
-                          paddingBottom: 4,
-                          borderBottom:
-                            '1px solid rgba(255, 255, 255, 0.06)',
-                        }}
-                      >
-                        <Calendar
-                          size={14}
-                          style={{
-                            color: 'var(--color-periwinkle-glow, #98a4f7)',
-                          }}
-                        />
-                        <span
-                          style={{
-                            fontSize: '0.8rem',
-                            fontWeight: 600,
-                            color: 'var(--color-frost, #c9d3ee)',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.04em',
-                          }}
-                        >
-                          Daily Micro-Tasks &amp; Action Plan
-                        </span>
-                      </div>
-
-                      {/* Daily Task Items */}
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 12,
-                        }}
-                      >
-                        {mTasks.map((task) => (
-                          <div
-                            key={task.id}
-                            style={{
-                              padding: '14px 16px',
-                              borderRadius: 10,
-                              background: task.isCompleted
-                                ? 'rgba(16, 185, 129, 0.05)'
-                                : 'var(--color-carbon-surface, #151621)',
-                              border: task.isCompleted
-                                ? '1px solid rgba(16, 185, 129, 0.3)'
-                                : '1px solid var(--color-gunmetal, #1f2433)',
-                              display: 'flex',
-                              alignItems: 'flex-start',
-                              gap: 14,
-                              transition:
-                                'background 0.15s ease, border-color 0.15s ease',
-                            }}
-                          >
-                            {/* Checkbox for the day */}
-                            <input
-                              type="checkbox"
-                              checked={task.isCompleted}
-                              onChange={() =>
-                                handleToggleDailyTask(milestone.id, task.id)
-                              }
-                              aria-label={`Toggle ${task.dayLabel}: ${task.title}`}
-                              style={{
-                                marginTop: 3,
-                                width: 18,
-                                height: 18,
-                                accentColor: '#10b981',
-                                cursor: 'pointer',
-                                flexShrink: 0,
-                              }}
-                            />
-
-                            <div
-                              style={{
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: 8,
-                                flex: 1,
-                              }}
-                            >
-                              {/* Day Header row */}
-                              <div
-                                style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'space-between',
-                                  flexWrap: 'wrap',
-                                  gap: 8,
-                                }}
-                              >
-                                <div
-                                  style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: 8,
-                                  }}
-                                >
-                                  <span
-                                    style={{
-                                      fontSize: '0.74rem',
-                                      fontWeight: 700,
-                                      padding: '2px 8px',
-                                      borderRadius: 4,
-                                      background: task.isCompleted
-                                        ? 'rgba(16, 185, 129, 0.15)'
-                                        : 'rgba(91, 99, 211, 0.18)',
-                                      color: task.isCompleted
-                                        ? '#86EFAC'
-                                        : 'var(--color-periwinkle-glow, #98a4f7)',
-                                    }}
-                                  >
-                                    {task.dayLabel}
-                                  </span>
-
-                                  <span
-                                    style={{
-                                      fontSize: '0.94rem',
-                                      fontWeight: 600,
-                                      color: task.isCompleted
-                                        ? 'var(--color-muted-steel, #646e87)'
-                                        : '#ffffff',
-                                      textDecoration: task.isCompleted
-                                        ? 'line-through'
-                                        : 'none',
-                                    }}
-                                  >
-                                    {task.title}
-                                  </span>
-                                </div>
-
-                                <div
-                                  style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: 8,
-                                  }}
-                                >
-                                  <span
-                                    style={{
-                                      fontSize: '0.72rem',
-                                      color:
-                                        'var(--color-muted-steel, #646e87)',
-                                    }}
-                                  >
-                                    Est. {task.duration || '2.5 hrs'}
-                                  </span>
-
-                                  {task.isCompleted && (
-                                    <span
-                                      style={{
-                                        fontSize: '0.72rem',
-                                        fontWeight: 600,
-                                        color: '#86EFAC',
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: 3,
-                                      }}
-                                    >
-                                      <CheckCircle2 size={12} />
-                                      Done
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-
-                              {/* Structured Learning & Action Grid */}
-                              <div
-                                style={{
-                                  display: 'grid',
-                                  gridTemplateColumns:
-                                    'repeat(auto-fit, minmax(280px, 1fr))',
-                                  gap: 10,
-                                  marginTop: 2,
-                                }}
-                              >
-                                {/* Learning Objective */}
-                                <div
-                                  style={{
-                                    padding: '8px 12px',
-                                    borderRadius: 6,
-                                    background: 'rgba(255, 255, 255, 0.02)',
-                                    border:
-                                      '1px solid rgba(255, 255, 255, 0.05)',
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    gap: 3,
-                                  }}
-                                >
-                                  <div
-                                    style={{
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      gap: 5,
-                                    }}
-                                  >
-                                    <BookOpen
-                                      size={13}
-                                      style={{
-                                        color:
-                                          'var(--color-periwinkle-glow, #98a4f7)',
-                                      }}
-                                    />
-                                    <span
-                                      style={{
-                                        fontSize: '0.72rem',
-                                        fontWeight: 600,
-                                        color:
-                                          'var(--color-periwinkle-glow, #98a4f7)',
-                                      }}
-                                    >
-                                      Concepts &amp; Theory
-                                    </span>
-                                  </div>
-                                  <span
-                                    style={{
-                                      fontSize: '0.8rem',
-                                      color:
-                                        'var(--color-frost, #c9d3ee)',
-                                      lineHeight: 1.4,
-                                    }}
-                                  >
-                                    {task.learningFocus}
-                                  </span>
-                                </div>
-
-                                {/* Hands-on Lab Action */}
-                                <div
-                                  style={{
-                                    padding: '8px 12px',
-                                    borderRadius: 6,
-                                    background: 'rgba(255, 255, 255, 0.02)',
-                                    border:
-                                      '1px solid rgba(255, 255, 255, 0.05)',
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    gap: 3,
-                                  }}
-                                >
-                                  <div
-                                    style={{
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      gap: 5,
-                                    }}
-                                  >
-                                    <Terminal
-                                      size={13}
-                                      style={{ color: '#38bdf8' }}
-                                    />
-                                    <span
-                                      style={{
-                                        fontSize: '0.72rem',
-                                        fontWeight: 600,
-                                        color: '#38bdf8',
-                                      }}
-                                    >
-                                      Hands-on Lab Exercise
-                                    </span>
-                                  </div>
-                                  <span
-                                    style={{
-                                      fontSize: '0.8rem',
-                                      color:
-                                        'var(--color-frost, #c9d3ee)',
-                                      lineHeight: 1.4,
-                                    }}
-                                  >
-                                    {task.actionItem}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                  {label} ({count})
+                </button>
+              ))}
+            </div>
+            <div className={styles.actions}>
+              <button
+                type="button"
+                className={styles.textButton}
+                onClick={() =>
+                  setExpandedMilestones(Object.fromEntries(milestones.map((m) => [m.id, true])))
+                }
+              >
+                Expand all sprints
+              </button>
+              <button
+                type="button"
+                className={styles.textButton}
+                onClick={() => setExpandedMilestones({})}
+              >
+                Collapse all
+              </button>
+            </div>
           </div>
-        </VStack>
+          {filteredMilestones.length === 0 && (
+            <p className={styles.empty}>
+              {milestones.length ? 'No sprints in this view.' : 'This roadmap has no sprints yet.'}
+            </p>
+          )}
+          {filteredMilestones.map((m) => {
+            const open = !!expandedMilestones[m.id];
+            const current = currentMission(m);
+            const next = current?.steps.find((s) => !s.complete);
+            return (
+              <section key={m.id} className={styles.sprint}>
+                <div className={styles.sprintHead}>
+                  <h2 className={styles.sprintHeading}>
+                    <button
+                      type="button"
+                      className={styles.sprintToggle}
+                      aria-expanded={open}
+                      onClick={() => setExpandedMilestones((prev) => ({ ...prev, [m.id]: !open }))}
+                    >
+                      <span className={styles.kicker}>
+                        {m.week} · {m.category}
+                      </span>
+                      <span className={styles.sprintName}>{m.title}</span>
+                      <span>
+                        {m.dailyTasks.filter((t) => t.isCompleted).length}/{m.dailyTasks.length}{' '}
+                        missions
+                        {!open && next && ` · Up next: ${current?.title} / ${next.title}`}
+                      </span>
+                    </button>
+                  </h2>
+                  <input
+                    type="checkbox"
+                    aria-label={`Mark sprint ${m.title} as completed`}
+                    checked={m.completed}
+                    disabled={busy}
+                    onChange={() => void updateProgress(m)}
+                  />
+                </div>
+                {saveError?.milestoneId === m.id && (!saveError.taskId || !open) && (
+                  <p role="alert" className={styles.error}>
+                    {saveError.message}
+                  </p>
+                )}
+                {open && (
+                  <div className={styles.missions}>
+                    {m.description && <p className={styles.description}>{m.description}</p>}
+                    {m.dailyTasks.map((task) =>
+                      m === featuredSprint && task === featuredTask ? (
+                        <a key={task.id} href="#current-mission" className={styles.missionLink}>
+                          {task.dayLabel} · Go to current mission
+                        </a>
+                      ) : (
+                        missionCard(m, task)
+                      ),
+                    )}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
       )}
     </InternalPageLayout>
   );
