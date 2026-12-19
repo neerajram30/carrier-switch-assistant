@@ -1,0 +1,28 @@
+.coach {
+  position: fixed;
+  inset: auto 1rem 1rem auto;
+  z-index: 25;
+  color: var(--color-frost);
+}
+.coach button, .coach a { padding: .5rem .65rem; border-radius: .45rem; background: var(--color-gunmetal); }
+.coach > button { background: var(--color-periwinkle-glow); color: var(--color-void-black); font-weight: 650; }
+.coach button:disabled { opacity: .65; }
+.panel {
+  margin-top: .5rem;
+  width: min(24rem, calc(100vw - 2rem));
+  max-height: min(38rem, calc(100dvh - 5rem));
+  overflow: auto;
+  display: grid;
+  gap: .75rem;
+  background: var(--color-carbon-surface);
+  border: 1px solid var(--color-steel-border);
+  border-radius: 1rem;
+  padding: 1rem;
+  font-size: .875rem;
+}
+.panel header, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.panel header { justify-content: space-between; }
+.panel h2 { font-weight: 700; }
+.panel form, .panel form label { display: grid; gap: .5rem; }
+.panel select, .panel textarea { background: var(--color-gunmetal); border: 1px solid var(--color-steel-border); border-radius: .35rem; padding: .4rem; }
+.panel textarea { width: 100%; min-height: 4rem; }

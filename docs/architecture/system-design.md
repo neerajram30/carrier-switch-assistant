@@ -67,7 +67,11 @@ Feature modules should initially include authentication, profiles, target roles,
 
 The tracker presents daily roadmap tasks as missions. The roadmap API supplies checklist steps for existing tasks and stores step completion and saved practice CIDRs in the milestone's existing daily-task JSON. A step save, daily-task completion, or sprint completion updates the affected tasks and roadmap percentage in one transaction after checking ownership. The roadmap percentage counts finished daily tasks. Each mission also shows its own partial progress.
 
-The IPv4 prediction pilot adds a versioned exercise step to previously unopened, incomplete subnetting missions. The authenticated mission step write validates the chosen answer and stores the first submitted timestamp, including when the prediction is incorrect. The same stored step drives feedback and unlocks the address-planning steps after a correct answer. Bulk completion skips pilot missions. Saved mission checklists keep their existing steps.
+The IPv4 prediction pilot adds a versioned exercise step to previously unopened, incomplete subnetting missions. The authenticated mission step write validates the chosen answer and stores the first submitted timestamp, including when the prediction is incorrect. The same stored step drives feedback and unlocks the address-planning steps after a correct answer. Bulk completion skips pilot missions. Completed missions and checklists created before the pilot retain their original steps.
+
+The practical curriculum extends the subnet pilot with a separate transfer scenario. New roadmaps use profile skills and the generated task topic to select reviewed variants. JavaScript missions can receive an output-prediction or a structured repair exercise. The API records practice timestamps on exercise steps and computes local practice days across owned roadmaps. The weekly goal setting is stored per browser during the pilot.
+
+The shared learning coach uses authenticated roadmap data or the exercise selected in Track to provide reviewed hints and exact resume links. Malayalam speech is opt-in and uses browser speech services where available. Audio is handled by the browser speech service. The application uses the editable transcript for a local coaching action and does not store recordings or transcripts. Exercise assessment is independent of voice.
 
 ## 5. AI flow
 

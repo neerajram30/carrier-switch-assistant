@@ -10,6 +10,7 @@ describe('persisted mission progress', () => {
   const service = new RoadmapService(db, new DynamicRoadmapGeneratorService(new ConfigService()));
   let userId: string;
   let sprintId: string;
+  let roadmapId: string;
   beforeAll(async () => {
     const user = await db.user.create({
       data: {
@@ -54,6 +55,7 @@ describe('persisted mission progress', () => {
     });
     userId = user.id;
     sprintId = user.careerProfile!.roadmaps[0].milestones[0].id;
+    roadmapId = user.careerProfile!.roadmaps[0].id;
   });
 
   afterAll(async () => {
@@ -77,5 +79,28 @@ describe('persisted mission progress', () => {
     expect(reopened.milestone.dailyTasks[0].steps.every((s) => !s.complete)).toBe(true);
     expect(reopened.progressPercent).toBe(0);
     expect((await service.toggleMilestone(userId, sprintId)).progressPercent).toBe(100);
+  });
+
+  it('persists wrong attempts, rejects a completion bypass, and credits the transfer result', async () => {
+    const sprint = await db.roadmapMilestone.create({
+      data: {
+        roadmapId, title: 'Cloud networking', weekRange: 'Week 2', duration: '15 min',
+        category: 'Networking', order: 2, description: JSON.stringify({
+          summary: 'Subnet design',
+          dailyTasks: [{ id: 'practice', title: 'IPv4 subnetting', isCompleted: false }],
+        }),
+      },
+    });
+    const save = (step: string, values: string[]) =>
+      service.saveMissionStep(userId, sprint.id, 'practice', step, true, values);
+    await save('predict-overlap-v1', ['separate']);
+    expect((await service.getPractice(userId, 'Asia/Kolkata')).count).toBe(1);
+    expect((await service.toggleDailyTask(userId, sprint.id, 'practice')).milestone.isCompleted).toBe(false);
+    await save('predict-overlap-v1', ['overlap']);
+    await save('network', ['10.0.0.0/16']);
+    await save('subnets', ['10.0.1.0/24', '10.0.2.0/24']);
+    const result = await save('transfer-v1', ['10.4.0.128/26']);
+    expect(result.milestone.dailyTasks[0].isCompleted).toBe(true);
+    expect((await service.getPractice(userId, 'Asia/Kolkata')).achievements).toHaveLength(1);
   });
 });

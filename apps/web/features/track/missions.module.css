@@ -481,3 +481,32 @@
   from { transform: scaleX(.85); opacity: .4; }
   to { transform: scaleX(1); opacity: 1; }
 }
+.practiceSummary {
+  margin: .75rem 1rem 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+  padding: .875rem 1rem;
+  color: var(--color-frost);
+  background: var(--color-carbon-surface);
+  border: 1px solid var(--color-gunmetal);
+  border-radius: var(--radius-inputs);
+  font-size: .85rem;
+}
+.practiceDays { display: flex; flex-wrap: wrap; gap: .25rem; }
+.practiceDays button { width: 1.75rem; height: 1.75rem; border: 1px solid var(--color-steel-border); border-radius: .35rem; }
+.practiceDays button[data-practiced="true"] { color: var(--color-void-black); background: var(--color-periwinkle-glow); }
+.practiceDays button[aria-pressed="true"] { outline: 2px solid var(--color-frost); outline-offset: 2px; }
+.practiceSummary select { background: var(--color-gunmetal); margin-left: .35rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .practiceDays button[data-today="true"][data-practiced="true"] { animation: reveal-overlap 300ms ease-out; }
+  .nodes li[data-built="true"] .nodeCheck { animation: reveal-overlap 260ms ease-out; }
+}
+.secondary {
+  margin: .25rem 0 .6rem;
+  padding: .35rem .65rem;
+  border: 1px solid var(--line);
+  border-radius: .35rem;
+  color: var(--accent);
+}

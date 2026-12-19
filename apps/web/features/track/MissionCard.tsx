@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { DailyTask } from './TrackRoadmapPage';
 import { OverlapChallenge } from './OverlapChallenge';
+import { ChoiceChallenge } from './ChoiceChallenge';
 import styles from './missions.module.css';
 
 export interface MissionStep {
@@ -21,6 +22,9 @@ export interface MissionStep {
   complete: boolean;
   values?: string[];
   firstAttemptAt?: string;
+  feedback?: string;
+  independent?: boolean;
+  choices?: { label: string; value: string }[];
 }
 
 export type SaveStep = (stepId: string, complete: boolean, values?: string[]) => Promise<boolean>;
@@ -78,6 +82,8 @@ function StepEditor({
   const labels =
     step.id === 'network'
       ? ['VPC CIDR']
+      : step.id === 'transfer-v1'
+        ? ['Third subnet CIDR']
       : step.id === 'subnets'
         ? ['Subnet A CIDR', 'Subnet B CIDR']
         : [];
@@ -95,17 +101,20 @@ function StepEditor({
       }}
     >
       <p>{step.instruction}</p>
+      {step.feedback && <p role="status">{step.feedback}</p>}
+      {step.independent && <p role="status">Skill demonstrated. You allocated a third subnet in a new network.</p>}
       {labels.map((label, index) => (
         <label key={label}>
           {label}
           <input
             required
+            readOnly={step.id === 'transfer-v1' && step.complete}
             value={values[index]}
             maxLength={18}
             autoComplete="off"
             spellCheck={false}
             placeholder={
-              step.id === 'network' ? '10.0.0.0/16' : ['10.0.1.0/24', '10.0.2.0/24'][index]
+              step.id === 'network' ? '10.0.0.0/16' : step.id === 'subnets' ? ['10.0.1.0/24', '10.0.2.0/24'][index] : undefined
             }
             onChange={(event) =>
               setValues(values.map((value, i) => (i === index ? event.target.value : value)))
@@ -120,12 +129,12 @@ function StepEditor({
         </details>
       )}
       <div className={styles.actions}>
-        {(!step.complete || labels.length > 0) && (
+        {(!step.complete || (labels.length > 0 && step.id !== 'transfer-v1')) && (
           <button className={styles.primary} disabled={busy} type="submit">
-            {busy ? 'Saving…' : labels.length ? 'Save ranges' : 'Complete step'} <Check size={15} />
+            {busy ? 'Saving…' : step.id === 'transfer-v1' ? 'Test subnet' : labels.length ? 'Save ranges' : 'Complete step'} <Check size={15} />
           </button>
         )}
-        {step.complete && (
+        {step.complete && step.id !== 'transfer-v1' && (
           <button
             className={styles.textButton}
             disabled={busy}
@@ -150,6 +159,8 @@ export function MissionCard({
   save,
   error,
   context,
+  initialStepId,
+  onAsk,
 }: {
   task: DailyTask;
   expanded: boolean;
@@ -160,11 +171,13 @@ export function MissionCard({
   save: SaveStep;
   error?: string;
   context?: string;
+  initialStepId?: string | null;
+  onAsk?: (step: MissionStep, open?: boolean) => void;
 }) {
   const id = useId();
   const card = useRef<HTMLElement>(null);
   const steps = task.steps;
-  const hasPrediction = steps.some((step) => step.id === 'predict-overlap-v1');
+  const hasInteractiveExercise = steps.some((step) => step.id === 'predict-overlap-v1' || step.choices);
   const awaitingPrediction = steps.some((step) => step.id === 'predict-overlap-v1' && !step.complete);
   const hasChecklist = steps.length > 0;
   const disclosureLabel = hasChecklist
@@ -172,7 +185,10 @@ export function MissionCard({
     : expanded ? 'Hide mission details' : 'View mission details';
   const next = steps.find((step) => !step.complete);
   const count = steps.filter((step) => step.complete).length;
-  const [selected, setSelected] = useState<string | null | undefined>(undefined);
+  const [selected, setSelected] = useState<string | null | undefined>(() =>
+    initialStepId && steps.some((step, index) =>
+      step.id === initialStepId && (!awaitingPrediction || index === 0)) ? initialStepId : undefined,
+  );
   const activeId = selected === undefined ? next?.id : selected;
   const Title = context ? 'h2' : 'h3';
   const selectNext = async (stepId: string, complete: boolean, values?: string[]) => {
@@ -256,7 +272,10 @@ export function MissionCard({
                     aria-controls={panelId}
                     aria-expanded={open}
                     disabled={awaitingPrediction && index > 0}
-                    onClick={() => setSelected(open ? null : step.id)}
+                    onClick={() => {
+                      setSelected(open ? null : step.id);
+                      if (!open) onAsk?.(step, false);
+                    }}
                   >
                     <span className={styles.marker} data-done={step.complete}>
                       {step.complete ? <Check size={15} /> : index + 1}
@@ -274,17 +293,24 @@ export function MissionCard({
                   </button>
                   {open && (
                     <div id={panelId}>
+                      {onAsk && step.id !== 'transfer-v1' && <button type="button" className={styles.secondary} onClick={() => onAsk(step)}>Ask about this step</button>}
                       {step.id === 'predict-overlap-v1' ? (
                         <OverlapChallenge step={step} busy={busy} save={(stepId, complete, values) => {
                           setSelected(stepId);
                           return save(stepId, complete, values);
                         }} />
-                      ) : <StepEditor
+                      ) : step.choices ? <ChoiceChallenge step={step} busy={busy} save={(stepId, complete, values) => {
+                        setSelected(stepId);
+                        return save(stepId, complete, values);
+                      }} /> : <StepEditor
                         key={step.id + JSON.stringify(step.values)}
                         step={step}
                         task={task}
                         busy={busy}
-                        save={selectNext}
+                        save={step.id === 'transfer-v1' || (step.id === 'subnets' && hasInteractiveExercise) ? (stepId, complete, values) => {
+                          setSelected(stepId);
+                          return save(stepId, complete, values);
+                        } : selectNext}
                       />}
                     </div>
                   )}
@@ -321,7 +347,7 @@ export function MissionCard({
               Continue with step {steps.indexOf(next) + 1} <ArrowRight size={14} />
             </button>
           )}
-          {!hasPrediction && <label>
+          {!hasInteractiveExercise && <label>
             <input
               type="checkbox"
               checked={task.isCompleted}

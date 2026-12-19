@@ -14,6 +14,7 @@ import {
 } from './dynamic-roadmap-generator.service.js';
 
 import { hydrateTask, saveStep, type MissionTask as DailyTask } from './mission-steps.js';
+import { summarizePractice } from './practice-history.js';
 
 export type { MissionTask as DailyTask } from './mission-steps.js';
 
@@ -239,7 +240,7 @@ export class RoadmapService {
             title: m.title,
             description: JSON.stringify({
               summary: m.description,
-              dailyTasks: m.dailyTasks,
+              dailyTasks: m.dailyTasks.map((task) => hydrateTask(task, profile.skills)),
             }),
             category: m.category,
             duration: m.duration,
@@ -340,7 +341,7 @@ export class RoadmapService {
       const parsed = JSON.parse(m.description);
       if (parsed && Array.isArray(parsed.dailyTasks)) {
         summary = parsed.summary || m.description;
-        dailyTasks = parsed.dailyTasks.map(hydrateTask);
+        dailyTasks = parsed.dailyTasks.map((task: DailyTask) => hydrateTask(task));
       }
     } catch {
       // Plain text description without micro-tasks
@@ -377,6 +378,17 @@ export class RoadmapService {
     });
   }
 
+  async getPractice(userId: string, timeZone?: string, goal?: string, goalHistory?: string) {
+    const roadmaps = await this.prisma.roadmap.findMany({
+      where: { careerProfile: { userId } },
+      include: { milestones: true },
+    });
+    const tasks = roadmaps.flatMap((roadmap) =>
+      roadmap.milestones.flatMap((milestone) => this.hydrateMilestone(milestone).dailyTasks),
+    );
+    return summarizePractice(tasks, timeZone, goal, new Date(), goalHistory);
+  }
+
   toggleDailyTask(userId: string, milestoneId: string, taskId: string) {
     return this.updateTask(userId, milestoneId, taskId, (task) =>
       this.setTaskComplete(task, !task.isCompleted),
@@ -397,7 +409,7 @@ export class RoadmapService {
   }
 
   private setTaskComplete(task: DailyTask, complete: boolean): DailyTask {
-    if (task.steps.some((step) => step.id === 'predict-overlap-v1')) return task;
+    if (task.steps.some((step) => step.id === 'predict-overlap-v1' || step.choices)) return task;
     return {
       ...task,
       isCompleted: complete,

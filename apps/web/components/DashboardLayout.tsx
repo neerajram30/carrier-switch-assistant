@@ -2,6 +2,8 @@ import { AppSidebar } from '@/features/navigation/AppSidebar';
 import SessionProvider from '@/components/SessionProvider';
 import { ThemeProvider } from '@/app/theme-provider';
 import { SidebarProvider } from '@/features/navigation/SidebarContext';
+import { PracticeSummary } from '@/features/track/PracticeSummary';
+import { LearningCoach } from '@/features/coach/LearningCoach';
 
 export default function DashboardLayout({
   children,
@@ -38,7 +40,9 @@ export default function DashboardLayout({
                 overflowX: 'hidden',
               }}
             >
+              <PracticeSummary />
               {children}
+              <LearningCoach />
             </div>
           </div>
         </SidebarProvider>

@@ -111,4 +111,14 @@ export class RoadmapController {
   ) {
     return this.roadmapService.getActivityLogs(userId);
   }
+
+  @Get('roadmap/practice')
+  getPractice(
+    @CurrentUser('id') userId: string,
+    @Query('timeZone') timeZone?: string,
+    @Query('goal') goal?: string,
+    @Query('goalHistory') goalHistory?: string,
+  ) {
+    return this.roadmapService.getPractice(userId, timeZone, goal, goalHistory);
+  }
 }

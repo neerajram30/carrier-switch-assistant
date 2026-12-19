@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { resumeHref, type CoachContext } from '@/features/coach/coach-context';
 import { useSession } from 'next-auth/react';
 import { Card } from '@astryxdesign/core/Card';
 import { Heading } from '@astryxdesign/core/Heading';
@@ -81,13 +82,20 @@ const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').repl
 
 export function TrackRoadmapPage() {
   const { data: session, status } = useSession();
-  const paramRoadmapId = useSearchParams()?.get('roadmapId') ?? null;
+  const params = useSearchParams();
+  const paramRoadmapId = params?.get('roadmapId') ?? null;
+  const milestoneId = params?.get('milestoneId');
+  const taskId = params?.get('taskId');
+  const stepId = params?.get('stepId');
   return (
     <TrackContent
-      key={JSON.stringify([session?.user?.id, paramRoadmapId])}
+      key={JSON.stringify([session?.user?.id, paramRoadmapId, milestoneId, taskId, stepId])}
       session={session}
       status={status}
       initialId={paramRoadmapId}
+      milestoneId={milestoneId}
+      taskId={taskId}
+      stepId={stepId}
     />
   );
 }
@@ -96,10 +104,16 @@ function TrackContent({
   session,
   status,
   initialId,
+  milestoneId,
+  taskId,
+  stepId,
 }: {
   session: ReturnType<typeof useSession>['data'];
   status: string;
   initialId: string | null;
+  milestoneId?: string | null;
+  taskId?: string | null;
+  stepId?: string | null;
 }) {
   const sessionUserId = session?.user?.id;
   const sessionApiToken = session?.user?.apiToken;
@@ -193,12 +207,15 @@ function TrackContent({
 
             setMilestones(mapped);
 
-            const first =
+            const requestedSprint = requestedId === initialId
+              ? mapped.find((m) => m.id === milestoneId && m.dailyTasks.some((task) => task.id === taskId))
+              : undefined;
+            const first = requestedSprint ??
               mapped.find((m) => !m.completed && m.dailyTasks.some((task) => !task.isCompleted && hasPractice(task))) ??
               mapped.find((m) => !m.completed) ??
               mapped[0];
             setExpandedMilestones(first ? { [first.id]: true } : {});
-            const mission = first && currentMission(first);
+            const mission = requestedSprint?.dailyTasks.find((task) => task.id === taskId) ?? (first && currentMission(first));
             setFeatured(mission ? { sprint: first.id, task: mission.id } : null);
             setExpandedTask(mission ? { [first.id]: mission.id } : {});
           } else {
@@ -230,7 +247,7 @@ function TrackContent({
       clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [requestedId, syncTrigger, status, sessionUserId, sessionApiToken]);
+  }, [requestedId, syncTrigger, status, sessionUserId, sessionApiToken, initialId, milestoneId, taskId]);
 
   const handleSwitchRoadmap = (id: string) => {
     if (saving.current || id === activeRoadmapId) return;
@@ -240,6 +257,7 @@ function TrackContent({
     setFilter('all');
     setRequestedId(id);
     window.history.pushState(null, '', `/track?roadmapId=${encodeURIComponent(id)}`);
+    window.dispatchEvent(new CustomEvent('csa:coach-context'));
   };
 
   const handleRetrySync = () => {
@@ -296,6 +314,8 @@ function TrackContent({
           r.id === activeRoadmapId ? { ...r, progressPercent: data.progressPercent } : r,
         ),
       );
+      window.dispatchEvent(new Event('csa:practice-saved'));
+      if (stepId) window.dispatchEvent(new CustomEvent('csa:coach-context'));
       return true;
     } catch (error) {
       setSaveError({
@@ -349,6 +369,12 @@ function TrackContent({
         key={m.id + '/' + task.id}
         task={task}
         context={context}
+        initialStepId={requestedId === initialId && milestoneId === m.id && taskId === task.id ? stepId : undefined}
+        onAsk={activeRoadmapId ? (step, open) => {
+          window.dispatchEvent(new CustomEvent<CoachContext>('csa:coach-context', {
+            detail: { title: task.title, step, open, href: resumeHref(activeRoadmapId, m.id, task.id, step.id) },
+          }));
+        } : undefined}
         expanded={expanded}
         busy={busy}
         onExpand={() => setExpandedTask((prev) => ({ ...prev, [m.id]: expanded ? null : task.id }))}
@@ -628,7 +654,7 @@ function TrackContent({
                       </span>
                     </button>
                   </h2>
-                  {!m.dailyTasks.some((task) => task.steps.some((step) => step.id === 'predict-overlap-v1')) && <input
+                  {!m.dailyTasks.some((task) => task.steps.some((step) => step.id === 'predict-overlap-v1' || step.choices)) && <input
                     type="checkbox"
                     aria-label={`Mark sprint ${m.title} as completed`}
                     checked={m.completed}

@@ -34,11 +34,20 @@ describe('mission steps', () => {
     expect(() => saveStep(initial, 'network', true, ['10.0.0.0/16'])).toThrow(/prediction first/);
     expect(() => saveStep(initial, predictionId, true, ['10.0.0.0/16'])).toThrow(/Choose/);
     const wrong = saveStep(initial, predictionId, true, ['separate']);
-    expect(wrong.steps[0]).toMatchObject({ complete: false, values: ['separate'], firstAttemptAt: expect.any(String) });
+    expect(wrong.steps[0]).toMatchObject({
+      complete: false,
+      values: ['separate'],
+      firstAttemptAt: expect.any(String),
+    });
     const correct = saveStep(wrong, predictionId, true, ['overlap']);
-    expect(correct.steps[0]).toMatchObject({ complete: true, firstAttemptAt: wrong.steps[0].firstAttemptAt });
+    expect(correct.steps[0]).toMatchObject({
+      complete: true,
+      firstAttemptAt: wrong.steps[0].firstAttemptAt,
+    });
     expect(saveStep(correct, predictionId, true, ['separate'])).toEqual(correct);
-    expect(hydrateTask({ ...day, steps: initial.steps.slice(1) }).steps).toEqual(initial.steps.slice(1));
+    expect(hydrateTask({ ...day, steps: initial.steps.slice(1) }).steps).toEqual(
+      initial.steps.slice(1),
+    );
   });
 
   it.each(['10.0.0.4/16', '10.0.0.0/28', '300.0.0.0/16', 'invalid'])(
@@ -50,15 +59,25 @@ describe('mission steps', () => {
 
   it('enforces order, containment, and non-overlap', () => {
     expect(() => saveStep(predicted, 'subnets', true, ranges)).toThrow(/first/);
-    expect(() => saveStep(parent, 'review', true)).toThrow(/before/);
-    expect(() => saveStep(parent, 'subnets', true, ['10.0.0.0/24', '10.0.0.0/25'])).toThrow(
-      /overlap/,
-    );
-    expect(() => saveStep(parent, 'subnets', true, ['10.1.0.0/24', ranges[1]])).toThrow(/inside/);
+    expect(() => saveStep(parent, 'transfer-v1', true, ['10.4.0.128/26'])).toThrow(/before/);
+    const overlap = saveStep(parent, 'subnets', true, ['10.0.0.0/24', '10.0.0.0/25']);
+    expect(overlap.steps.find((step) => step.id === 'subnets')).toMatchObject({
+      complete: false,
+      feedback: expect.stringContaining('overlap'),
+      firstAttemptAt: expect.any(String),
+    });
+    const outside = saveStep(parent, 'subnets', true, ['10.1.0.0/24', ranges[1]]);
+    expect(outside.steps.find((step) => step.id === 'subnets')?.feedback).toContain('inside');
   });
 
   it('preserves saved work on repeat and invalidates dependent steps after an edit', () => {
-    const finished = saveStep(subnets, 'review', true);
+    const wrong = saveStep(subnets, 'transfer-v1', true, ['10.4.0.0/26']);
+    expect(wrong.steps.at(-1)).toMatchObject({
+      complete: false,
+      feedback: expect.stringContaining('overlaps'),
+    });
+    const finished = saveStep(wrong, 'transfer-v1', true, ['10.4.0.128/26']);
+    expect(finished.steps.at(-1)).toMatchObject({ independent: true, complete: true });
     expect(finished.isCompleted).toBe(true);
     expect(saveStep(finished, 'subnets', true, ranges)).toEqual(finished);
     expect(hydrateTask(JSON.parse(JSON.stringify(finished)))).toEqual(finished);
@@ -67,5 +86,27 @@ describe('mission steps', () => {
     expect(edited.steps[2].values).toEqual([]);
     expect(edited.completedAt).toBeNull();
     expect(() => saveStep(edited, 'unrelated', true)).toThrow(/not found/);
+  });
+
+  it('selects a more advanced reviewed variant for learners with networking skills', () => {
+    expect(hydrateTask(day, ['AWS VPC']).steps.at(-1)?.scenario?.prefix).toBe(27);
+    expect(hydrateTask(day).steps.at(-1)?.scenario?.prefix).toBe(26);
+  });
+
+  it('chooses a reviewed JavaScript exercise using the learner’s existing skills', () => {
+    const task = { ...day, title: 'JavaScript promises' };
+    const prediction = hydrateTask(task);
+    const wrong = saveStep(prediction, 'predict-output-v1', true, ['abc']);
+    expect(wrong.isCompleted).toBe(false);
+    expect(wrong.steps[0].firstAttemptAt).toBeTruthy();
+    expect(saveStep(wrong, 'predict-output-v1', true, ['acb']).isCompleted).toBe(true);
+    const repair = hydrateTask(task, ['JavaScript']);
+    expect(saveStep(repair, 'repair-empty-v1', true, ['pending']).isCompleted).toBe(true);
+  });
+
+  it('assesses the selected trade-off against the stated freshness and latency constraints', () => {
+    const task = hydrateTask({ ...day, title: 'Database caching' });
+    expect(saveStep(task, 'cache-tradeoff-v1', true, ['ttl']).isCompleted).toBe(false);
+    expect(saveStep(task, 'cache-tradeoff-v1', true, ['measure']).isCompleted).toBe(true);
   });
 });
