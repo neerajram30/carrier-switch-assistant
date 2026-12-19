@@ -68,9 +68,13 @@ function normalizeDailyTasks(tasks?: ApiDailyTask[]): DailyTask[] {
     : [];
 }
 
+function hasPractice(task: DailyTask) {
+  return task.steps.some((step) => step.complete || step.firstAttemptAt);
+}
+
 function currentMission(milestone: TrackMilestone) {
   const unfinished = milestone.dailyTasks.filter((task) => !task.isCompleted);
-  return unfinished.find((task) => task.steps.some((step) => step.complete)) ?? unfinished[0];
+  return unfinished.find(hasPractice) ?? unfinished[0];
 }
 
 const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
@@ -190,9 +194,7 @@ function TrackContent({
             setMilestones(mapped);
 
             const first =
-              mapped.find(
-                (m) => !m.completed && currentMission(m)?.steps.some((s) => s.complete),
-              ) ??
+              mapped.find((m) => !m.completed && m.dailyTasks.some((task) => !task.isCompleted && hasPractice(task))) ??
               mapped.find((m) => !m.completed) ??
               mapped[0];
             setExpandedMilestones(first ? { [first.id]: true } : {});
@@ -626,13 +628,13 @@ function TrackContent({
                       </span>
                     </button>
                   </h2>
-                  <input
+                  {!m.dailyTasks.some((task) => task.steps.some((step) => step.id === 'predict-overlap-v1')) && <input
                     type="checkbox"
                     aria-label={`Mark sprint ${m.title} as completed`}
                     checked={m.completed}
                     disabled={busy}
                     onChange={() => void updateProgress(m)}
-                  />
+                  />}
                 </div>
                 {saveError?.milestoneId === m.id && (!saveError.taskId || !open) && (
                   <p role="alert" className={styles.error}>

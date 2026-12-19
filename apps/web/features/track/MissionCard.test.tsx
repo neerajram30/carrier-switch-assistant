@@ -38,6 +38,44 @@ const task = {
 };
 
 describe('MissionCard', () => {
+  it('submits a prediction and shows saved feedback before opening the next step', async () => {
+    const pilot = {
+      ...task,
+      steps: [{
+        id: 'predict-overlap-v1',
+        title: 'Predict the address collision',
+        instruction: 'Do the ranges overlap?',
+        complete: false,
+        values: [] as string[],
+        firstAttemptAt: undefined as string | undefined,
+      }, { ...task.steps[0], complete: false }],
+    };
+    const save = vi.fn();
+    function Harness() {
+      const [data, setData] = useState(pilot);
+      return <MissionCard task={data} expanded busy={false} onExpand={vi.fn()} onToggleTask={vi.fn()}
+        save={async (id, complete, values = []) => {
+          save(id, complete, values);
+          setData({ ...data, steps: data.steps.map((step) => step.id === id ? {
+            ...step, complete: values[0] === 'overlap', values, firstAttemptAt: '2026-12-19T00:00:00Z',
+          } : step) });
+          return true;
+        }} />;
+    }
+    render(<Harness />);
+    expect(screen.getByRole('button', { name: /Choose the VPC range/ })).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('They can coexist'));
+    fireEvent.click(screen.getByRole('button', { name: 'Check prediction' }));
+    expect(save).toHaveBeenCalledWith('predict-overlap-v1', true, ['separate']);
+    expect(await screen.findByText('These ranges share addresses. Compare them and try again.')).toBeVisible();
+    fireEvent.click(screen.getByLabelText('They overlap'));
+    fireEvent.click(screen.getByRole('button', { name: 'Check prediction' }));
+    expect(await screen.findByText('Correct. The two ranges overlap.')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with step 2' }));
+    expect(screen.getByLabelText('VPC CIDR')).toBeVisible();
+    expect(screen.queryByLabelText(/Toggle Day 1/)).toBeNull();
+  });
+
   it('resumes a partially completed exercise and saves its ranges into the blueprint', async () => {
     function Harness() {
       const [data, setData] = useState(task);

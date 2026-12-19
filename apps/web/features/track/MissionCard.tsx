@@ -11,6 +11,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import type { DailyTask } from './TrackRoadmapPage';
+import { OverlapChallenge } from './OverlapChallenge';
 import styles from './missions.module.css';
 
 export interface MissionStep {
@@ -19,6 +20,7 @@ export interface MissionStep {
   instruction: string;
   complete: boolean;
   values?: string[];
+  firstAttemptAt?: string;
 }
 
 export type SaveStep = (stepId: string, complete: boolean, values?: string[]) => Promise<boolean>;
@@ -162,6 +164,8 @@ export function MissionCard({
   const id = useId();
   const card = useRef<HTMLElement>(null);
   const steps = task.steps;
+  const hasPrediction = steps.some((step) => step.id === 'predict-overlap-v1');
+  const awaitingPrediction = steps.some((step) => step.id === 'predict-overlap-v1' && !step.complete);
   const hasChecklist = steps.length > 0;
   const disclosureLabel = hasChecklist
     ? expanded ? 'Hide steps' : `View ${steps.length} steps`
@@ -251,6 +255,7 @@ export function MissionCard({
                     className={styles.step}
                     aria-controls={panelId}
                     aria-expanded={open}
+                    disabled={awaitingPrediction && index > 0}
                     onClick={() => setSelected(open ? null : step.id)}
                   >
                     <span className={styles.marker} data-done={step.complete}>
@@ -269,13 +274,18 @@ export function MissionCard({
                   </button>
                   {open && (
                     <div id={panelId}>
-                      <StepEditor
+                      {step.id === 'predict-overlap-v1' ? (
+                        <OverlapChallenge step={step} busy={busy} save={(stepId, complete, values) => {
+                          setSelected(stepId);
+                          return save(stepId, complete, values);
+                        }} />
+                      ) : <StepEditor
                         key={step.id + JSON.stringify(step.values)}
                         step={step}
                         task={task}
                         busy={busy}
                         save={selectNext}
-                      />
+                      />}
                     </div>
                   )}
                 </li>
@@ -311,7 +321,7 @@ export function MissionCard({
               Continue with step {steps.indexOf(next) + 1} <ArrowRight size={14} />
             </button>
           )}
-          <label>
+          {!hasPrediction && <label>
             <input
               type="checkbox"
               checked={task.isCompleted}
@@ -320,7 +330,7 @@ export function MissionCard({
               aria-label={`Toggle ${task.dayLabel}: ${task.title}`}
             />{' '}
             Mark whole mission complete
-          </label>
+          </label>}
         </footer>
       )}
     </article>

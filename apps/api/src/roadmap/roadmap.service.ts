@@ -371,10 +371,10 @@ export class RoadmapService {
   }
 
   toggleMilestone(userId: string, milestoneId: string) {
-    return this.updateProgress(userId, milestoneId, (tasks, wasComplete) => ({
-      tasks: tasks.map((task) => this.setTaskComplete(task, !wasComplete)),
-      complete: !wasComplete,
-    }));
+    return this.updateProgress(userId, milestoneId, (tasks, wasComplete) => {
+      const updated = tasks.map((task) => this.setTaskComplete(task, !wasComplete));
+      return { tasks: updated, complete: updated.length ? updated.every((task) => task.isCompleted) : !wasComplete };
+    });
   }
 
   toggleDailyTask(userId: string, milestoneId: string, taskId: string) {
@@ -397,6 +397,7 @@ export class RoadmapService {
   }
 
   private setTaskComplete(task: DailyTask, complete: boolean): DailyTask {
+    if (task.steps.some((step) => step.id === 'predict-overlap-v1')) return task;
     return {
       ...task,
       isCompleted: complete,

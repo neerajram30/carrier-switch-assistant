@@ -7,6 +7,7 @@ export interface MissionStep {
   instruction: string;
   complete: boolean;
   values?: string[];
+  firstAttemptAt?: string;
 }
 
 export interface MissionTask extends DailyTaskTemplate {
@@ -40,6 +41,13 @@ export function hydrateTask(task: DailyTaskTemplate & { steps?: MissionStep[] })
         ['lab', 'Hands-on Lab Exercise', task.actionItem],
       ].filter(([, , instruction]) => instruction);
   if (!definitions.length) definitions.push(['lab', 'Complete the exercise', task.title]);
+  if (network && !task.isCompleted) {
+    definitions.unshift([
+      'predict-overlap-v1',
+      'Predict the address collision',
+      'Team A uses 10.0.1.0/24. Team B proposes 10.0.1.128/25. Can both teams use those ranges without sharing addresses?',
+    ]);
+  }
   return {
     ...task,
     steps: definitions.map(([id, title, instruction]) => ({
@@ -77,6 +85,25 @@ export function saveStep(
 ): MissionTask {
   const step = task.steps.find((item) => item.id === id);
   if (!step) throw new NotFoundException('Mission step not found.');
+  const prediction = task.steps.find((item) => item.id === 'predict-overlap-v1');
+  if (id === 'predict-overlap-v1') {
+    if (!complete || values.length !== 1 || !['overlap', 'separate'].includes(values[0])) {
+      throw new BadRequestException('Choose whether the two ranges overlap.');
+    }
+    if (step.complete) return task;
+    return {
+      ...task,
+      steps: task.steps.map((item) => item === step ? {
+        ...step,
+        complete: values[0] === 'overlap',
+        values,
+        firstAttemptAt: step.firstAttemptAt ?? new Date().toISOString(),
+      } : item),
+    };
+  }
+  if (complete && prediction && !prediction.complete) {
+    throw new BadRequestException('Solve the address prediction first.');
+  }
   const fieldCount = id === 'network' ? 1 : id === 'subnets' ? 2 : 0;
   const expected = complete ? fieldCount : 0;
   if (values.length !== expected)
